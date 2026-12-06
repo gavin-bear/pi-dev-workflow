@@ -1,0 +1,41 @@
+{
+  "defaultRunMode": "guided",
+  "allowModelSwitch": false,
+  "allowSwarm": false,
+  "agentFailover": false,
+  "requireAgentReview": false,
+  "delegation": false,
+  "allowBashWithConfirmation": false,
+  "allowProviders": [],
+  "models": {
+    "byMode": {},
+    "byTask": {},
+    "byRole": {}
+  },
+  "roleInheritance": {},
+  "rolePolicies": {},
+  "ponytail": {
+    "enabled": true,
+    "roles": {}
+  },
+  "autopilot": {
+    "maxModelCalls": 32,
+    "maxToolCalls": 160,
+    "maxDurationMs": 600000,
+    "integration": "review-before-merge",
+    "protectedBranches": [],
+    "scopes": {}
+  },
+  "swarm": {
+    "maxParallel": 3,
+    "timeoutMs": 600000
+  },
+  "extraSkills": {},
+  "skillBindings": {},
+  "userSkills": {},
+  "modelTags": {},
+  "modelRequirements": { "roles": {}, "tasks": {} },
+  "gates": {},
+  "knowledgeTerms": {},
+  "obsidian": null
+}

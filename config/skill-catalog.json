@@ -1,0 +1,638 @@
+{
+  "schema": 1,
+  "skills": {
+    "superpowers-debug": {
+      "repo": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "path": "skills/systematic-debugging/SKILL.md",
+      "name": "systematic-debugging",
+      "license": "MIT",
+      "kinds": [
+        "fix"
+      ],
+      "phases": [
+        "development"
+      ],
+      "exclusive": "diagnosis",
+      "commands": [],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "files": {
+          "skills/systematic-debugging/SKILL.md": "51c6435d98c83c42c96ba7c35725a0b2c376cd487fb1a4e6bd0ddbe7e33ef202",
+          "skills/systematic-debugging/root-cause-tracing.md": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8",
+          "skills/systematic-debugging/defense-in-depth.md": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",
+          "skills/systematic-debugging/condition-based-waiting.md": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26"
+        }
+      },
+      "roles": [
+        "debugger"
+      ]
+    },
+    "superpowers-tdd": {
+      "repo": "obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "path": "skills/test-driven-development/SKILL.md",
+      "name": "test-driven-development",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "refactor"
+      ],
+      "phases": [
+        "development"
+      ],
+      "exclusive": "testing",
+      "commands": [],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "files": {
+          "skills/test-driven-development/SKILL.md": "64b03fce4aee5a97a93160cea8111f3ba13a17b7c001db4bd5836d67fd10705d"
+        }
+      },
+      "roles": [
+        "debugger",
+        "implementer"
+      ]
+    },
+    "matt-grill": {
+      "repo": "mattpocock/skills",
+      "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
+      "path": "skills/engineering/grill-with-docs/SKILL.md",
+      "name": "grill-with-docs",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "refactor"
+      ],
+      "phases": [
+        "requirements",
+        "design"
+      ],
+      "exclusive": "requirements",
+      "commands": [],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "files": {
+          "skills/engineering/grill-with-docs/SKILL.md": "7de372c13488f1ee96cc11cd8907b56b6809cc93eef776eeddd37de6b6cbe3fe"
+        }
+      },
+      "roles": [
+        "analyst",
+        "architect"
+      ]
+    },
+    "matt-design": {
+      "repo": "mattpocock/skills",
+      "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
+      "path": "skills/engineering/codebase-design/SKILL.md",
+      "name": "codebase-design",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "refactor"
+      ],
+      "phases": [
+        "design",
+        "planning"
+      ],
+      "exclusive": "design",
+      "commands": [],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+        "files": {
+          "skills/engineering/codebase-design/SKILL.md": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2"
+        }
+      },
+      "roles": [
+        "architect",
+        "planner"
+      ]
+    },
+    "pstack-blast-radius": {
+      "repo": "cursor/plugins",
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "path": "pstack/skills/blast-radius/SKILL.md",
+      "name": "blast-radius",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "refactor"
+      ],
+      "phases": [
+        "planning",
+        "development"
+      ],
+      "exclusive": "impact-analysis",
+      "commands": [],
+      "installLock": {
+        "licensePath": "pstack/LICENSE",
+        "licenseHash": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
+        "files": {
+          "pstack/skills/blast-radius/SKILL.md": "4248d03e22365207d2e5f90c9542720f80a88a6b42fd542ef88dde3cf9f9223f"
+        }
+      },
+      "roles": [
+        "architect",
+        "planner"
+      ]
+    },
+    "pstack-work-evidence": {
+      "repo": "cursor/plugins",
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "path": "pstack/skills/show-me-your-work/SKILL.md",
+      "name": "show-me-your-work",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "refactor",
+        "ui"
+      ],
+      "phases": [
+        "review"
+      ],
+      "exclusive": "review-evidence",
+      "commands": [],
+      "installLock": {
+        "licensePath": "pstack/LICENSE",
+        "licenseHash": "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e",
+        "files": {
+          "pstack/skills/show-me-your-work/SKILL.md": "ec29326ac20515f2941198205bec615320a55b21659692e19650530dbf217bde"
+        }
+      },
+      "roles": [
+        "reviewer"
+      ]
+    },
+    "karpathy-guidelines": {
+      "repo": "multica-ai/andrej-karpathy-skills",
+      "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+      "path": "skills/karpathy-guidelines/SKILL.md",
+      "name": "karpathy-guidelines",
+      "license": "MIT declared in README",
+      "kinds": [
+        "feature",
+        "fix",
+        "ui",
+        "refactor"
+      ],
+      "phases": [
+        "development"
+      ],
+      "exclusive": "minimum-change",
+      "commands": []
+    },
+    "ponytail": {
+      "repo": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "path": "skills/ponytail/SKILL.md",
+      "name": "ponytail",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "ui",
+        "refactor",
+        "docs",
+        "review"
+      ],
+      "phases": [
+        "design",
+        "planning",
+        "development"
+      ],
+      "exclusive": "minimum-change",
+      "commands": [],
+      "bundled": true,
+      "contentHash": "9badd22a32e19cb884e46dfa8d3aae82bb81dfa5484105b8b4f0262df823a509"
+    },
+    "addy-context": {
+      "repo": "addyosmani/agent-skills",
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "path": "skills/context-engineering/SKILL.md",
+      "name": "context-engineering",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "refactor"
+      ],
+      "phases": [
+        "planning",
+        "development"
+      ],
+      "exclusive": "context",
+      "commands": [],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "files": {
+          "skills/context-engineering/SKILL.md": "aaa46e0956c9c46a303772134fde44aab75db05a36b851b0b72526fb545650a7"
+        }
+      }
+    },
+    "addy-tdd": {
+      "repo": "addyosmani/agent-skills",
+      "commit": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+      "path": "skills/test-driven-development/SKILL.md",
+      "name": "test-driven-development",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "refactor"
+      ],
+      "phases": [
+        "development"
+      ],
+      "exclusive": "testing",
+      "commands": [],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "files": {
+          "skills/test-driven-development/SKILL.md": "e091e4569a448c03bce50e2eef565f10c04a24d58392b454ae625804132f2ac0"
+        }
+      }
+    },
+    "modern-web": {
+      "repo": "GoogleChrome/modern-web-guidance",
+      "commit": "9eb7c2884b645e85d6da1731fcaa96f5146f01a6",
+      "path": "skills/modern-web-guidance/SKILL.md",
+      "name": "modern-web-guidance",
+      "license": "Apache-2.0",
+      "kinds": [
+        "ui"
+      ],
+      "phases": [
+        "development"
+      ],
+      "exclusive": "web-platform",
+      "commands": [
+        "node",
+        "npm"
+      ],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "files": {
+          "skills/modern-web-guidance/SKILL.md": "5c22f24b1d786f49f335606f7fcaa8dbb1fad73b15cc8f919e050601709ad1f9"
+        }
+      },
+      "roles": [
+        "frontend-design",
+        "frontend-implementation"
+      ]
+    },
+    "ui-ux": {
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": "d13dcbe5d2ebc8c31b9bc140614fe3ca55e2634f",
+      "path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "name": "ui-ux-pro-max",
+      "license": "MIT",
+      "kinds": [
+        "ui"
+      ],
+      "phases": [
+        "design",
+        "development"
+      ],
+      "exclusive": "ui-design",
+      "commands": [
+        "python3"
+      ],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "738f69dfa83db5c347c678fb9d90e560877059f0de93a327c39001bff92dc014",
+        "files": {
+          ".claude/skills/ui-ux-pro-max/SKILL.md": "1bf284529a15d6ba4c4f36ae64a205b1330d2f01089148bef00351887f2b9f5c"
+        }
+      },
+      "roles": [
+        "reviewer",
+        "frontend-design",
+        "frontend-implementation"
+      ]
+    },
+    "impeccable": {
+      "repo": "pbakaus/impeccable",
+      "commit": "fd00b34ef636a3b69b82e500b18370664dc9274e",
+      "path": ".pi/skills/impeccable/SKILL.md",
+      "name": "impeccable",
+      "license": "Apache-2.0",
+      "kinds": [
+        "ui"
+      ],
+      "phases": [
+        "design",
+        "development",
+        "review"
+      ],
+      "exclusive": "ui-design",
+      "commands": [
+        "node"
+      ],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "02bb8c3b4e70190e3986c0404ad2fd8d639b4f534252d82379cc1b502b6d1812",
+        "files": {
+          ".pi/skills/impeccable/SKILL.md": "07aba7a16ed5426aa9b5c9f2fc564dfd0a9b29da3ce293bf6627b1a5cc9f9506"
+        }
+      },
+      "roles": [
+        "reviewer",
+        "frontend-design"
+      ]
+    },
+    "agent-browser": {
+      "repo": "vercel-labs/agent-browser",
+      "commit": "0d418bb0eb2a9b581670bd6ac69f1d0d5e237554",
+      "path": "skills/agent-browser/SKILL.md",
+      "name": "agent-browser",
+      "license": "Apache-2.0",
+      "kinds": [
+        "ui"
+      ],
+      "phases": [
+        "verification",
+        "review"
+      ],
+      "exclusive": "browser",
+      "commands": [
+        "agent-browser"
+      ],
+      "installLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "014bb31e83d5c2e76aea1cc6e82217346ab41362f32cb355ad0f5c10aa0aeaff",
+        "files": {
+          "skills/agent-browser/SKILL.md": "7d46deeb0101e84f8d70fd2e5cd18e3b6017edfb973607ff23e95e22c92ce73e"
+        }
+      },
+      "roles": [
+        "reviewer",
+        "qa"
+      ]
+    },
+    "graphify": {
+      "repo": "Graphify-Labs/graphify",
+      "commit": "32836e2b92d7e5e65f709f6d920e4c13af5e59f6",
+      "path": "skills/graphify/SKILL.md",
+      "name": "graphify",
+      "license": "Apache-2.0 / MIT – check component",
+      "kinds": [
+        "feature",
+        "refactor"
+      ],
+      "phases": [
+        "planning",
+        "development"
+      ],
+      "exclusive": "repo-index",
+      "commands": [
+        "graphify"
+      ]
+    },
+    "ponytail-review": {
+      "repo": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "path": "skills/ponytail-review/SKILL.md",
+      "name": "ponytail-review",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "ui",
+        "refactor",
+        "docs",
+        "review"
+      ],
+      "phases": [
+        "review"
+      ],
+      "exclusive": "ponytail-review",
+      "commands": [],
+      "bundled": true,
+      "contentHash": "33fe4ebe22a460924e5d4a261e223df22e409cc94ab76182bee9fb91a3ef022e"
+    },
+    "ponytail-audit": {
+      "repo": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "path": "skills/ponytail-audit/SKILL.md",
+      "name": "ponytail-audit",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "ui",
+        "refactor",
+        "docs",
+        "review"
+      ],
+      "phases": [
+        "audit"
+      ],
+      "exclusive": "ponytail-audit",
+      "commands": [],
+      "bundled": true,
+      "contentHash": "2b3223a02c386d1263e1b08343cb8eb3a53e444cdafb1d79e26c8ec2a8fcad28"
+    },
+    "ponytail-debt": {
+      "repo": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "path": "skills/ponytail-debt/SKILL.md",
+      "name": "ponytail-debt",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "ui",
+        "refactor",
+        "docs",
+        "review"
+      ],
+      "phases": [
+        "learning"
+      ],
+      "exclusive": "ponytail-debt",
+      "commands": [],
+      "bundled": true,
+      "contentHash": "b5ec2762f6ba8c4af9ea7173aa6c9f91b88655a25e43f9de0264f6ce8722b25f"
+    },
+    "ponytail-gain": {
+      "repo": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "path": "skills/ponytail-gain/SKILL.md",
+      "name": "ponytail-gain",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "ui",
+        "refactor",
+        "docs",
+        "review"
+      ],
+      "phases": [
+        "reference"
+      ],
+      "exclusive": "ponytail-gain",
+      "commands": [],
+      "bundled": true,
+      "contentHash": "231034a896d6762e4b5c8468287083422c56b499119976ec9f76821f7d083090"
+    },
+    "ponytail-help": {
+      "repo": "DietrichGebert/ponytail",
+      "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "path": "skills/ponytail-help/SKILL.md",
+      "name": "ponytail-help",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "ui",
+        "refactor",
+        "docs",
+        "review"
+      ],
+      "phases": [
+        "reference"
+      ],
+      "exclusive": "ponytail-help",
+      "commands": [],
+      "bundled": true,
+      "contentHash": "86ab0ce0af70cbeeeef499d5c884873b393f87f86401dcc45553662ce2c1eff9"
+    },
+    "obsidian-markdown": {
+      "repo": "obsidianmd/obsidian-skills",
+      "commit": "9c9560a870fd490b0e1a847f2c8401a50e2d931d",
+      "path": "plugins/obsidian/skills/obsidian-markdown/SKILL.md",
+      "name": "obsidian-markdown",
+      "license": "MIT",
+      "kinds": [
+        "feature",
+        "fix",
+        "ui",
+        "refactor",
+        "docs"
+      ],
+      "phases": [
+        "learning"
+      ],
+      "exclusive": "knowledge-format",
+      "commands": [],
+      "installLock": {
+        "licensePath": "plugins/obsidian/LICENSE",
+        "licenseHash": "64c64d48361edfe8610016441bf593256ea9b67f133b00f47c55aa29ee878567",
+        "files": {
+          "plugins/obsidian/skills/obsidian-markdown/SKILL.md": "f1c4ff5257d3f9743af797d755cabeef129f553704d5ff67ebf1239f9569f081",
+          "plugins/obsidian/skills/obsidian-markdown/references/CALLOUTS.md": "9912ec2e3f8711f65b8ceb82cc19cbffc5e6f8ccf2ab627e18926c522c383d8b",
+          "plugins/obsidian/skills/obsidian-markdown/references/EMBEDS.md": "63b6205507e28fb58cf200bc348a2b139e50ae739743e2e6316732148973cb7a",
+          "plugins/obsidian/skills/obsidian-markdown/references/PROPERTIES.md": "f2d01b096a1c981a675e86b6a8c46bab271b278497646d465467b8120043b87c"
+        }
+      }
+    },
+    "playwright-cli": {
+      "repo": "microsoft/playwright-cli",
+      "commit": "c872a33cec77fa03c28fa7c6d1ad99d15d04ce42",
+      "path": "skills/playwright-cli/SKILL.md",
+      "name": "playwright-cli",
+      "license": "Apache-2.0",
+      "kinds": [
+        "ui"
+      ],
+      "phases": [
+        "verification",
+        "review"
+      ],
+      "exclusive": "browser",
+      "commands": [
+        "playwright-cli"
+      ],
+      "roles": [
+        "reviewer",
+        "qa"
+      ],
+      "sourceLock": {
+        "licensePath": "LICENSE",
+        "licenseHash": "9a7110fc2d2f964038e5dc49128f908f29f47a574c961cba16085914e879cbda",
+        "files": {
+          "skills/playwright-cli/SKILL.md": "1c4c34000f6102ee71fe91bf25351a221f7da37f48f2d556e1756f66e17d356f",
+          "skills/playwright-cli/references/playwright-tests.md": "c5b0719fef2cfdff50bd744051b2f9afc119775db4b48e9b2882c1cf3886797c",
+          "skills/playwright-cli/references/test-generation.md": "b9c5dda349a469b9abf9f10f3787135e6521f433f5743de399a164e14e76f7ce"
+        }
+      }
+    }
+  },
+  "tools": {
+    "rtk": {
+      "repo": "rtk-ai/rtk",
+      "commit": "96c09ae6a5a7aa634de1b239321b738d58c45112",
+      "license": "Apache-2.0 CLI / BUSL-1.1 engine",
+      "command": "rtk"
+    },
+    "graphify": {
+      "repo": "Graphify-Labs/graphify",
+      "commit": "32836e2b92d7e5e65f709f6d920e4c13af5e59f6",
+      "license": "Apache-2.0 / MIT – check component",
+      "command": "graphify"
+    },
+    "agent-browser": {
+      "repo": "vercel-labs/agent-browser",
+      "commit": "0d418bb0eb2a9b581670bd6ac69f1d0d5e237554",
+      "license": "Apache-2.0",
+      "command": "agent-browser",
+      "version": "0.45.0"
+    },
+    "playwright-cli": {
+      "repo": "microsoft/playwright-cli",
+      "commit": "c872a33cec77fa03c28fa7c6d1ad99d15d04ce42",
+      "license": "Apache-2.0",
+      "command": "playwright-cli",
+      "version": "0.1.25"
+    }
+  },
+  "profiles": {
+    "core": [
+      "superpowers-debug",
+      "superpowers-tdd",
+      "matt-grill",
+      "matt-design",
+      "pstack-blast-radius",
+      "pstack-work-evidence",
+      "karpathy-guidelines",
+      "ponytail",
+      "addy-tdd",
+      "ponytail-review",
+      "ponytail-audit",
+      "ponytail-debt",
+      "ponytail-gain",
+      "ponytail-help"
+    ],
+    "frontend": [
+      "modern-web",
+      "ui-ux",
+      "impeccable",
+      "playwright-cli",
+      "agent-browser"
+    ],
+    "context": [
+      "addy-context",
+      "graphify"
+    ],
+    "memory": [
+      "obsidian-markdown",
+      "ponytail-debt"
+    ]
+  },
+  "unresolved": [
+    "Prompt Optimizer",
+    "Prompt Chat Skill",
+    "Code-Constraints-Skill"
+  ]
+}

@@ -1,0 +1,383 @@
+[
+  {
+    "recordSha256": "beeb3304d020d85d16f0d257a1298eb39391da9d9b1bd6404965708c26190e09",
+    "id": "44d99ec1-645c-4658-a929-081f23c6baa7",
+    "taskId": "4cb9ce31-aaa8-4fec-913d-eca37ba4b67f",
+    "scenario": "fruitlink-collection-test",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Maven offline",
+    "arm": "workflow",
+    "started": "2026-12-06T10:15:09.811Z",
+    "baseline": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+    "contract": "04fc113e4bc536d7e5587fdf0ef7a9c1b1e7a265ed8bfbe4c1de653b152d5759",
+    "runnerStatus": "completed",
+    "workflowStatus": "blocked",
+    "status": "paused",
+    "accepted": false,
+    "firstPass": false,
+    "failReason": "blocked",
+    "elapsedMs": 17108,
+    "commonRevision": {
+      "commit": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+      "diffHash": "d4fdcae4ed0eb5dde404319079e5893da33c16b044997026cb0bcd73d18288d8"
+    },
+    "gateExitCodes": [
+      1
+    ],
+    "workflowGateExitCodes": [
+      1
+    ],
+    "modelCalls": 13,
+    "toolCalls": 6,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "0f37b00f0442d5b255b9449b3485c012b5753ac9d6ee175cf290522eed79cf84",
+    "id": "5b251a77-3c2b-4696-8261-8fb755ead16e",
+    "taskId": "6e645cde-2745-4697-b1ef-89273a1d7d56",
+    "scenario": "fruitlink-collection-test",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Maven offline",
+    "arm": "workflow",
+    "started": "2026-12-06T10:15:26.922Z",
+    "baseline": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+    "contract": "04fc113e4bc536d7e5587fdf0ef7a9c1b1e7a265ed8bfbe4c1de653b152d5759",
+    "runnerStatus": "completed",
+    "workflowStatus": "blocked",
+    "status": "paused",
+    "accepted": false,
+    "firstPass": false,
+    "failReason": "blocked",
+    "elapsedMs": 15645,
+    "commonRevision": {
+      "commit": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+      "diffHash": "d4fdcae4ed0eb5dde404319079e5893da33c16b044997026cb0bcd73d18288d8"
+    },
+    "gateExitCodes": [
+      1
+    ],
+    "workflowGateExitCodes": [
+      1
+    ],
+    "modelCalls": 13,
+    "toolCalls": 6,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "79bfb6df9d2c0d59b1009d7207545bc93b04bed8921a62fbba893421aa740ee3",
+    "id": "1db12c4b-b88e-4d43-9712-ecc95af92aa2",
+    "scenario": "fruitlink-collection-test",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Javac + JUnit",
+    "arm": "plain",
+    "started": "2026-12-06T10:18:27.427Z",
+    "baseline": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+    "contract": "19669d1732618b49692dd9494212be22b8fd2d1d94749baa508c5f73a4b1f55b",
+    "runnerStatus": "completed",
+    "status": "gate-passed",
+    "accepted": "unknown",
+    "firstPass": "unknown",
+    "failReason": null,
+    "elapsedMs": 3420,
+    "commonRevision": {
+      "commit": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+      "diffHash": "d4fdcae4ed0eb5dde404319079e5893da33c16b044997026cb0bcd73d18288d8"
+    },
+    "gateExitCodes": [
+      0
+    ],
+    "modelCalls": 3,
+    "toolCalls": 2,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "b3665ac6c2c0cc8a518a7e6a5d1f6c130f5397ac880093b4dcc0502a36d4b731",
+    "id": "79738fad-fce2-4704-a727-bd3eb8e30c9d",
+    "taskId": "5742f9ba-bc4a-4bb8-aaf3-d1b04d0d2e25",
+    "scenario": "fruitlink-collection-test",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Javac + JUnit",
+    "arm": "workflow",
+    "started": "2026-12-06T10:18:50.109Z",
+    "baseline": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+    "contract": "19669d1732618b49692dd9494212be22b8fd2d1d94749baa508c5f73a4b1f55b",
+    "runnerStatus": "completed",
+    "workflowStatus": "accepted",
+    "status": "accepted",
+    "accepted": true,
+    "firstPass": true,
+    "failReason": null,
+    "elapsedMs": 14185,
+    "commonRevision": {
+      "commit": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+      "diffHash": "d4fdcae4ed0eb5dde404319079e5893da33c16b044997026cb0bcd73d18288d8"
+    },
+    "gateExitCodes": [
+      0
+    ],
+    "workflowGateExitCodes": [
+      0
+    ],
+    "modelCalls": 9,
+    "toolCalls": 3,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "e4ac83644b375ee2efa33d74d886020be13ad29b63dad1ef170014362123da7f",
+    "id": "eca5299e-9210-4869-a499-825769892cf7",
+    "scenario": "fruitlink-collection-test",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Javac + JUnit",
+    "arm": "plain",
+    "started": "2026-12-06T10:18:30.848Z",
+    "baseline": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+    "contract": "19669d1732618b49692dd9494212be22b8fd2d1d94749baa508c5f73a4b1f55b",
+    "runnerStatus": "completed",
+    "status": "gate-passed",
+    "accepted": "unknown",
+    "firstPass": "unknown",
+    "failReason": null,
+    "elapsedMs": 3817,
+    "commonRevision": {
+      "commit": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+      "diffHash": "d4fdcae4ed0eb5dde404319079e5893da33c16b044997026cb0bcd73d18288d8"
+    },
+    "gateExitCodes": [
+      0
+    ],
+    "modelCalls": 3,
+    "toolCalls": 2,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "6dd08712f407a76b75297be13292a12b52aded1929a527db028c473fc2175fb6",
+    "id": "fcaf77fc-e6ee-4d95-9e29-63aabce5ca34",
+    "taskId": "237172fa-6170-42d6-a6ee-7bac2475c5e3",
+    "scenario": "fruitlink-collection-test",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Javac + JUnit",
+    "arm": "workflow",
+    "started": "2026-12-06T10:18:38.430Z",
+    "baseline": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+    "contract": "19669d1732618b49692dd9494212be22b8fd2d1d94749baa508c5f73a4b1f55b",
+    "runnerStatus": "completed",
+    "workflowStatus": "accepted",
+    "status": "accepted",
+    "accepted": true,
+    "firstPass": true,
+    "failReason": null,
+    "elapsedMs": 11677,
+    "commonRevision": {
+      "commit": "468a0f4cd871b86ec3b3885ed7932fb3d3e11cd6",
+      "diffHash": "d4fdcae4ed0eb5dde404319079e5893da33c16b044997026cb0bcd73d18288d8"
+    },
+    "gateExitCodes": [
+      0
+    ],
+    "workflowGateExitCodes": [
+      0
+    ],
+    "modelCalls": 9,
+    "toolCalls": 3,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "89fc474dd993d7fc547a7c63d4e48e8b0d0bcd6a7874714bcd87c27b6bcec551",
+    "id": "3f96f785-ce92-482f-abaa-b6eee4c92ce8",
+    "taskId": "53284d29-11cc-4815-b38c-2f3b5f5342a9",
+    "scenario": "playwright-cart-todo-accessibility",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Playwright Test + Chrome",
+    "arm": "workflow",
+    "started": "2026-12-06T10:18:44.158Z",
+    "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+    "contract": "f5562203849f6b1a86873b4957a23d8e057ac23b6f9b3f8ff2f24b2b079e3a7c",
+    "runnerStatus": "completed",
+    "workflowStatus": "accepted",
+    "status": "accepted",
+    "accepted": true,
+    "firstPass": true,
+    "failReason": null,
+    "elapsedMs": 6872,
+    "commonRevision": {
+      "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+    },
+    "gateExitCodes": [
+      0
+    ],
+    "workflowGateExitCodes": [
+      0
+    ],
+    "modelCalls": 9,
+    "toolCalls": 3,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "57228af0f89a78f52d6c1ab3ce5139dd7f1e0ab539a3e4fc43494f3b5ea48cda",
+    "id": "565e179e-a739-4190-8af1-7b07d0de0611",
+    "scenario": "playwright-cart-todo-accessibility",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Playwright Test + Chrome",
+    "arm": "baseline",
+    "started": "2026-12-06T10:18:23.231Z",
+    "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+    "contract": "f5562203849f6b1a86873b4957a23d8e057ac23b6f9b3f8ff2f24b2b079e3a7c",
+    "runnerStatus": "completed",
+    "status": "gate-failed",
+    "accepted": "unknown",
+    "firstPass": "unknown",
+    "failReason": "shared project gate",
+    "elapsedMs": 6559,
+    "commonRevision": {
+      "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "diffHash": "3d7373c85546897fee9f383dcb9d8f43cbce50d963ca76a740c0a4a418e0a413"
+    },
+    "gateExitCodes": [
+      1
+    ],
+    "modelCalls": "unknown",
+    "toolCalls": "unknown",
+    "models": "unknown"
+  },
+  {
+    "recordSha256": "c062d0d22db6499d043f918b70481c29bb0946fcfb898fbedd556dd2762e7ff8",
+    "id": "67338e61-8be9-423e-9428-6e9c03513be2",
+    "taskId": "647c51f5-6b81-4c74-bada-fc4ea4bab881",
+    "scenario": "playwright-cart-todo-accessibility",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Playwright Test + Chrome",
+    "arm": "workflow",
+    "started": "2026-12-06T10:18:37.097Z",
+    "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+    "contract": "f5562203849f6b1a86873b4957a23d8e057ac23b6f9b3f8ff2f24b2b079e3a7c",
+    "runnerStatus": "completed",
+    "workflowStatus": "accepted",
+    "status": "accepted",
+    "accepted": true,
+    "firstPass": true,
+    "failReason": null,
+    "elapsedMs": 7059,
+    "commonRevision": {
+      "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+    },
+    "gateExitCodes": [
+      0
+    ],
+    "workflowGateExitCodes": [
+      0
+    ],
+    "modelCalls": 9,
+    "toolCalls": 3,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "6b967151ff15ed38e5eca00552823d5bd8cb47a5cf85266656b7686eaf39ce54",
+    "id": "ab5f43d8-b258-41cf-9230-238b53b2e17d",
+    "scenario": "playwright-cart-todo-accessibility",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Playwright Test + Chrome",
+    "arm": "plain",
+    "started": "2026-12-06T10:18:33.360Z",
+    "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+    "contract": "f5562203849f6b1a86873b4957a23d8e057ac23b6f9b3f8ff2f24b2b079e3a7c",
+    "runnerStatus": "completed",
+    "status": "gate-passed",
+    "accepted": "unknown",
+    "firstPass": "unknown",
+    "failReason": null,
+    "elapsedMs": 3234,
+    "commonRevision": {
+      "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+    },
+    "gateExitCodes": [
+      0
+    ],
+    "modelCalls": 3,
+    "toolCalls": 2,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "b56080d33ecb5e12f59117a55882c83f3b0a3f7dbfcdc4f9a803f03d0871b9ab",
+    "id": "e8bb1849-c43f-4922-9b5a-9451c3b715fc",
+    "scenario": "playwright-cart-todo-accessibility",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Playwright Test + Chrome",
+    "arm": "plain",
+    "started": "2026-12-06T10:18:30.297Z",
+    "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+    "contract": "f5562203849f6b1a86873b4957a23d8e057ac23b6f9b3f8ff2f24b2b079e3a7c",
+    "runnerStatus": "completed",
+    "status": "gate-passed",
+    "accepted": "unknown",
+    "firstPass": "unknown",
+    "failReason": null,
+    "elapsedMs": 3061,
+    "commonRevision": {
+      "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+    },
+    "gateExitCodes": [
+      0
+    ],
+    "modelCalls": 3,
+    "toolCalls": 2,
+    "models": [
+      "fixture/reviewer"
+    ]
+  },
+  {
+    "recordSha256": "25823a37c34d012349c0064191a15320f54ed96d561664f12108c1e0cf1e1c7a",
+    "id": "be7775ef-d19d-43f5-a02d-fb956dd9e024",
+    "taskId": "85e81c1f-d299-4109-83be-d7589250acd2",
+    "scenario": "playwright-cart-todo-accessibility-failed",
+    "measurement": "project-deterministic-provider",
+    "toolchain": "Playwright Test + Chrome",
+    "arm": "workflow",
+    "started": "2026-12-06T10:18:51.546Z",
+    "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+    "contract": "dd7ae1df61dceb05216e4b35be41b3e14c49903f2908f80f764df5a0e360bc71",
+    "runnerStatus": "completed",
+    "workflowStatus": "blocked",
+    "status": "paused",
+    "accepted": false,
+    "firstPass": false,
+    "failReason": "blocked",
+    "elapsedMs": 26929,
+    "commonRevision": {
+      "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "diffHash": "58a1f662f2b6e023d0a4a2b0d6d7a5f77b866e39f2906a932d47f4674c11cc68"
+    },
+    "gateExitCodes": [
+      1
+    ],
+    "workflowGateExitCodes": [
+      1
+    ],
+    "modelCalls": 13,
+    "toolCalls": 6,
+    "models": [
+      "fixture/reviewer"
+    ]
+  }
+]

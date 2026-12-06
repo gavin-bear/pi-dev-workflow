@@ -1,0 +1,353 @@
+{
+  "pi": "1.8.0",
+  "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+  "sources": [
+    {
+      "runId": "c1513a32-c226-471f-9aee-e620df4a7526",
+      "taskId": "196a6208-991b-4155-b14c-77b8c315e313",
+      "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "contract": "cd0f1bec7428a96099d948f6ec6b8437efd3c3f0d4ce14b836c1c43e37940f3f",
+      "measurement": "project-deterministic-provider",
+      "piVersion": "1.8.0",
+      "gate": {
+        "name": "Project browser E2E",
+        "exitCode": 0,
+        "elapsedMs": 1250,
+        "browser": {
+          "schema": 1,
+          "source": "bundled-browser-behavior",
+          "implementation": "0dacb6c2b771318023d16d37a046b796b6fa05361ebd3f539bd86c57a205ec34",
+          "file": "packages/e2e/demo-app/index.html",
+          "locator": {
+            "role": "textbox",
+            "name": "Todo item",
+            "exact": true
+          },
+          "assertion": {
+            "action": "enter-adds-listitem",
+            "value": "Pi workflow regression item"
+          },
+          "fileHash": "e3ef1b89365770991c5ce918804d7cdd81c5b4d9e9c60f556bdea6f2f3dec863",
+          "outcome": "passed",
+          "steps": [
+            "navigate",
+            "locate",
+            "fill",
+            "enter",
+            "assert"
+          ],
+          "browserVersion": "157.0.8103.79",
+          "errors": 0,
+          "blockedRequests": 0,
+          "elapsedMs": 785,
+          "exitCode": 0,
+          "taskId": "196a6208-991b-4155-b14c-77b8c315e313",
+          "project": "12f503e333cb1ceed7a5a195cd32eccdccd1fbf453dc9dfdaa668dd478cb76fd",
+          "contract": "cd0f1bec7428a96099d948f6ec6b8437efd3c3f0d4ce14b836c1c43e37940f3f",
+          "revision": {
+            "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+            "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+          }
+        }
+      },
+      "revision": {
+        "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+        "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+      }
+    },
+    {
+      "runId": "22b6f288-5a18-4fb2-bf3d-a85a4cada59e",
+      "taskId": "03b21119-e83b-47bb-8f77-e8a7c3631d95",
+      "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "contract": "cd0f1bec7428a96099d948f6ec6b8437efd3c3f0d4ce14b836c1c43e37940f3f",
+      "measurement": "project-deterministic-provider",
+      "piVersion": "1.8.0",
+      "gate": {
+        "name": "Project browser E2E",
+        "exitCode": 0,
+        "elapsedMs": 1004,
+        "browser": {
+          "schema": 1,
+          "source": "bundled-browser-behavior",
+          "implementation": "0dacb6c2b771318023d16d37a046b796b6fa05361ebd3f539bd86c57a205ec34",
+          "file": "packages/e2e/demo-app/index.html",
+          "locator": {
+            "role": "textbox",
+            "name": "Todo item",
+            "exact": true
+          },
+          "assertion": {
+            "action": "enter-adds-listitem",
+            "value": "Pi workflow regression item"
+          },
+          "fileHash": "e3ef1b89365770991c5ce918804d7cdd81c5b4d9e9c60f556bdea6f2f3dec863",
+          "outcome": "passed",
+          "steps": [
+            "navigate",
+            "locate",
+            "fill",
+            "enter",
+            "assert"
+          ],
+          "browserVersion": "157.0.8103.79",
+          "errors": 0,
+          "blockedRequests": 0,
+          "elapsedMs": 737,
+          "exitCode": 0,
+          "taskId": "03b21119-e83b-47bb-8f77-e8a7c3631d95",
+          "project": "12f503e333cb1ceed7a5a195cd32eccdccd1fbf453dc9dfdaa668dd478cb76fd",
+          "contract": "cd0f1bec7428a96099d948f6ec6b8437efd3c3f0d4ce14b836c1c43e37940f3f",
+          "revision": {
+            "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+            "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+          }
+        }
+      },
+      "revision": {
+        "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+        "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+      }
+    },
+    {
+      "runId": "35387358-3141-4d3e-9672-4c4e85e52bf0",
+      "taskId": "64a052e6-cdbf-4a36-9936-ce26b83839f3",
+      "baseline": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "contract": "cd0f1bec7428a96099d948f6ec6b8437efd3c3f0d4ce14b836c1c43e37940f3f",
+      "measurement": "project-deterministic-provider",
+      "piVersion": "1.8.0",
+      "gate": {
+        "name": "Project browser E2E",
+        "exitCode": 0,
+        "elapsedMs": 949,
+        "browser": {
+          "schema": 1,
+          "source": "bundled-browser-behavior",
+          "implementation": "0dacb6c2b771318023d16d37a046b796b6fa05361ebd3f539bd86c57a205ec34",
+          "file": "packages/e2e/demo-app/index.html",
+          "locator": {
+            "role": "textbox",
+            "name": "Todo item",
+            "exact": true
+          },
+          "assertion": {
+            "action": "enter-adds-listitem",
+            "value": "Pi workflow regression item"
+          },
+          "fileHash": "e3ef1b89365770991c5ce918804d7cdd81c5b4d9e9c60f556bdea6f2f3dec863",
+          "outcome": "passed",
+          "steps": [
+            "navigate",
+            "locate",
+            "fill",
+            "enter",
+            "assert"
+          ],
+          "browserVersion": "157.0.8103.79",
+          "errors": 0,
+          "blockedRequests": 0,
+          "elapsedMs": 679,
+          "exitCode": 0,
+          "taskId": "64a052e6-cdbf-4a36-9936-ce26b83839f3",
+          "project": "12f503e333cb1ceed7a5a195cd32eccdccd1fbf453dc9dfdaa668dd478cb76fd",
+          "contract": "cd0f1bec7428a96099d948f6ec6b8437efd3c3f0d4ce14b836c1c43e37940f3f",
+          "revision": {
+            "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+            "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+          }
+        }
+      },
+      "revision": {
+        "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+        "diffHash": "1aad2d5ba50da175e97fa9365a1937de9d174fb6021750510e5c1e1a3ab643c8"
+      }
+    }
+  ],
+  "version": "54af23768797b652874c7d158a4cc094f5e57f8be0c6b6dd221c2b34209e5243",
+  "independent": {
+    "positive": {
+      "commit": "af47ef2f551f0a3b4a2d2d64d6c8a36d34467088",
+      "fileHash": "e3ef1b89365770991c5ce918804d7cdd81c5b4d9e9c60f556bdea6f2f3dec863",
+      "outcome": "passed",
+      "steps": [
+        "navigate",
+        "locate",
+        "fill",
+        "enter",
+        "assert"
+      ],
+      "browserVersion": "157.0.8103.79",
+      "errors": 0,
+      "blockedRequests": 0,
+      "elapsedMs": 630
+    },
+    "negative": {
+      "commit": "256d7799cd7be04d6ec7aefd0f608c9bc692e855",
+      "fileHash": "d7926ed1eaaf1a219cdeadc72c446768ac935a392a0a8a87fb0c84ef99f34a20",
+      "outcome": "named-textbox-missing",
+      "steps": [
+        "navigate"
+      ],
+      "browserVersion": "157.0.8103.79",
+      "errors": 0,
+      "blockedRequests": 0,
+      "elapsedMs": 600
+    },
+    "benefit": "unknown"
+  },
+  "applied": {
+    "id": "web-9e140e1dff14",
+    "status": "active",
+    "time": "2026-12-06T12:56:44.179Z",
+    "commit": "f64b5793b0a53b726ac18e74c9900e8fd77fa481",
+    "fileHash": "5ce8da7eaf091eaf13dbf703f69cb49b8a901c27b0d02971b316a279feb5636c",
+    "version": "54af23768797b652874c7d158a4cc094f5e57f8be0c6b6dd221c2b34209e5243",
+    "outcome": "passed",
+    "steps": [
+      "navigate",
+      "locate",
+      "fill",
+      "enter",
+      "assert"
+    ],
+    "browserVersion": "157.0.8103.79",
+    "errors": 0,
+    "blockedRequests": 0,
+    "elapsedMs": 623,
+    "ok": true
+  },
+  "failed": {
+    "schema": 1,
+    "id": "fc0e791e-6e55-488c-8b9e-f175ad16af34",
+    "phase": "development",
+    "baseline": "c7e4d1be0cfdb0d450baec0421aa422dae90f031",
+    "kind": "feature",
+    "risk": false,
+    "options": {
+      "mode": "normal",
+      "single": false,
+      "dry": false,
+      "runMode": "manual",
+      "requiredBrowser": "web-9e140e1dff14",
+      "taskText": "Verify Todo item keyboard behavior"
+    },
+    "outputs": {
+      "requirements": {
+        "scope": "Todo input",
+        "criteria": [
+          "Keyboard inserts a todo item"
+        ]
+      },
+      "design": {
+        "design": "Preserve existing form",
+        "rollback": "Revert the candidate change"
+      },
+      "planning": {
+        "steps": [
+          "Inspect and verify the current page"
+        ]
+      },
+      "development": {
+        "implementation": "Inspect the current committed input and keyboard behavior"
+      }
+    },
+    "rework": 1,
+    "workRuns": 0,
+    "runs": [
+      {
+        "taskId": "fc0e791e-6e55-488c-8b9e-f175ad16af34",
+        "commit": "c7e4d1be0cfdb0d450baec0421aa422dae90f031",
+        "diffHash": "eb82fa1e84f3388eaa07d69f378a50c74e7afd7dba97b36c95033bd92ecbaf59",
+        "verificationRound": 1,
+        "after": {
+          "commit": "c7e4d1be0cfdb0d450baec0421aa422dae90f031",
+          "diffHash": "eb82fa1e84f3388eaa07d69f378a50c74e7afd7dba97b36c95033bd92ecbaf59",
+          "files": [],
+          "deletedFiles": [],
+          "diff": "",
+          "contents": {},
+          "originalContents": {}
+        },
+        "rows": [
+          {
+            "kind": "gate",
+            "name": "Browser regression web-9e140e1dff14",
+            "argv": [
+              "/opt/homebrew/Cellar/node/26.14.0_2/bin/node",
+              "/private/tmp/pi-dev-workflow-171-release/pkg/scripts/browser-regression-gate.mjs",
+              "/private/var/folders/sk/0hzkkvxn6tgfy1gblgy0sxxw0000gn/T/pi-dev-regression-rpc-Yrnzpg/state/12f503e333cb1ceed7a5a195cd32eccdccd1fbf453dc9dfdaa668dd478cb76fd",
+              "/private/var/folders/sk/0hzkkvxn6tgfy1gblgy0sxxw0000gn/T/pi-dev-regression-rpc-Yrnzpg/repo",
+              "web-9e140e1dff14",
+              "54af23768797b652874c7d158a4cc094f5e57f8be0c6b6dd221c2b34209e5243"
+            ],
+            "ok": false,
+            "exitCode": 1,
+            "failure": "nonzero-exit",
+            "diagnostic": {
+              "tests": [],
+              "locations": []
+            },
+            "ms": 2448,
+            "executionSignature": "2beb1e6c4f1c218e02ecf7b37f76bab4c898b63872aedaed30d1c3d16ab8da66"
+          }
+        ],
+        "time": "2026-12-06T12:56:48.988Z"
+      }
+    ],
+    "events": [
+      {
+        "from": null,
+        "to": "requirements",
+        "reason": "created",
+        "time": "2026-12-06T12:56:45.933Z"
+      },
+      {
+        "from": "requirements",
+        "to": "design",
+        "reason": "operator-evidence",
+        "time": "2026-12-06T12:56:45.964Z"
+      },
+      {
+        "from": "design",
+        "to": "planning",
+        "reason": "operator-evidence",
+        "time": "2026-12-06T12:56:45.965Z"
+      },
+      {
+        "from": "planning",
+        "to": "development",
+        "reason": "operator-evidence",
+        "time": "2026-12-06T12:56:45.968Z"
+      },
+      {
+        "from": "development",
+        "to": "verification",
+        "reason": "operator-evidence",
+        "time": "2026-12-06T12:56:45.969Z"
+      },
+      {
+        "from": "verification",
+        "to": "development",
+        "reason": "verification-failed",
+        "time": "2026-12-06T12:56:48.988Z"
+      }
+    ],
+    "requiredBrowserGate": {
+      "name": "Browser regression web-9e140e1dff14",
+      "argv": [
+        "/opt/homebrew/Cellar/node/26.14.0_2/bin/node",
+        "/private/tmp/pi-dev-workflow-171-release/pkg/scripts/browser-regression-gate.mjs",
+        "/private/var/folders/sk/0hzkkvxn6tgfy1gblgy0sxxw0000gn/T/pi-dev-regression-rpc-Yrnzpg/state/12f503e333cb1ceed7a5a195cd32eccdccd1fbf453dc9dfdaa668dd478cb76fd",
+        "/private/var/folders/sk/0hzkkvxn6tgfy1gblgy0sxxw0000gn/T/pi-dev-regression-rpc-Yrnzpg/repo",
+        "web-9e140e1dff14",
+        "54af23768797b652874c7d158a4cc094f5e57f8be0c6b6dd221c2b34209e5243"
+      ],
+      "tier": "standard"
+    },
+    "experience": [],
+    "experienceUse": [],
+    "requireAgentReview": false,
+    "verificationRound": 1
+  },
+  "reproved": true,
+  "revoked": true
+}

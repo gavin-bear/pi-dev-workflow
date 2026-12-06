@@ -1,0 +1,562 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { createTask } from '../extensions/engine.mjs';
+import { createAutopilotIO } from '../extensions/autopilot-runtime.mjs';
+import { runAutopilot } from '../extensions/orchestrator.mjs';
+
+async function repo(t, extra = []) {
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), 'pi-auto-runtime-')));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  git('init', '-q');
+  for (const path of ['app.txt', ...extra]) await writeFile(join(cwd, path), 'original\n');
+  git('add', 'app.txt', ...extra);
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'baseline');
+  return { cwd, baseline: git('rev-parse', 'HEAD').trim() };
+}
+const model = { provider: 'fixture', id: 'local', reasoning: false, input: ['text'], contextWindow: 32000,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
+function fixtureAgent(action) {
+  return class {
+    constructor(options) { this.options = options; this.tools = options.initialState.tools; this.state = { messages: [] }; }
+    request() {
+      this.options.streamFn(this.options.initialState.model, {}, {});
+      this.state.messages.push({ role: 'assistant', stopReason: 'toolUse', content: [],
+        usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } } });
+    }
+    async prompt(text) {
+      this.request();
+      const output = await action(JSON.parse(text), this.tools, this);
+      Object.assign(this.state.messages.at(-1), { stopReason: 'stop', content: [{ type: 'text', text: JSON.stringify(output) }] });
+    }
+    abort() {}
+  };
+}
+async function setup(t, action, config = {}, extra = []) {
+  const { createAutopilotIO } = await import('../extensions/autopilot-runtime.mjs');
+  const { cwd, baseline } = await repo(t, extra);
+  const task = createTask({ taskText: 'Change app label', runMode: 'auto', mode: 'normal' }, { kind: 'feature', risk: false }, baseline);
+  const gates = [{ name: 'actual regression', argv: [process.execPath, '-e', 'process.exit(0)'] }];
+  const io = await createAutopilotIO({ task, cwd, config, gates, Agent: fixtureAgent(action),
+    ctx: { model, scopedModels: [], modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
+    save: async () => {}, confirm: async () => true, status: () => {} });
+  return { task, io, cwd, gates };
+}
+
+test('phase generator returns actual structured response and records native model usage', async t => {
+  const { io, task } = await setup(t, () => ({ scope: 'Label only', criteria: ['Label changes correctly'] }));
+  const result = await io.generate('requirements', task);
+  assert.deepEqual(result.criteria, ['Label changes correctly']);
+  assert.equal(task.modelCalls[0].model, 'fixture/local');
+  assert.equal(task.budget.inputTokens, 10);
+});
+
+test('development tools update only approved existing files and report real diff', async t => {
+  const { io, task, cwd } = await setup(t, async (_input, tools) => {
+    await tools.find(x => x.name === 'read_review_file').execute('read', { path: 'app.txt' });
+    const result = await tools.find(x => x.name === 'write_worker_file').execute('write', { path: 'app.txt', content: 'new label\n' });
+    assert.notEqual(result.isError, true);
+    return { implementation: 'Changed the label only' };
+  });
+  const result = await io.develop(task);
+  assert.deepEqual(result.changedFiles, ['app.txt']);
+  assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'new label\n');
+});
+
+test('unknown file write cannot succeed even when model claims completion', async t => {
+  const { io, task, cwd } = await setup(t, async (_input, tools) => {
+    await tools.find(x => x.name === 'write_worker_file').execute('write', { path: 'other.txt', content: 'not authorized' });
+    return { implementation: 'Pretend everything succeeded' };
+  });
+  await assert.rejects(io.develop(task));
+  await assert.rejects(readFile(join(cwd, 'other.txt')), { code: 'ENOENT' });
+});
+
+test('real gate results include nonzero status and no synthetic pass for unexecuted checks', async t => {
+  const { io, task, gates } = await setup(t, () => ({}));
+  gates[0].argv[2] = 'process.exit(9)';
+  const result = await io.verify(task);
+  assert.equal(result.rows[0].exitCode, 9);
+  assert.equal(result.rows[0].ok, false);
+});
+
+test('declined authorization cannot start the model or modify files', async t => {
+  const { createAutopilotIO } = await import('../extensions/autopilot-runtime.mjs');
+  const { cwd, baseline } = await repo(t);
+  const task = createTask({ taskText: 'Change label', runMode: 'auto' }, { kind: 'feature', risk: false }, baseline);
+  const io = await createAutopilotIO({ task, cwd, config: {}, gates: [], Agent: fixtureAgent(() => assert.fail('No model call is authorized')),
+    ctx: { model, scopedModels: [], modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } }, save: async () => {}, confirm: async () => false });
+  await assert.rejects(io.generate('requirements', task));
+  assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'original\n');
+});
+
+test('budget cap stops additional model invocations and treats missing prices as unknown', async t => {
+  const { io, task } = await setup(t, () => ({ scope: 'Label only', criteria: ['Label matches'] }), { autopilot: { maxModelCalls: 1 } });
+  await io.generate('requirements', task);
+  await assert.rejects(io.generate('requirements', task), /预算|上限/);
+});
+
+async function budgetFixture(t, action, config = {}, selectedModel = model) {
+  const { cwd, baseline } = await repo(t);
+  const task = createTask({ taskText: 'Change app label', runMode: 'auto', mode: 'normal' }, { kind: 'feature', risk: false }, baseline);
+  const gates = [{ name: 'label regression', argv: [process.execPath, '-e', 'process.exit(0)'] }];
+  const statePath = join(cwd, '.git', 'runtime-state.json');
+  let sent = 0;
+  const ctx = { model: selectedModel, modelRegistry: { getAvailable: () => [selectedModel], streamSimple: () => { sent++; return {}; } } };
+  const open = (current = task, overrides = {}) => createAutopilotIO({
+    task: current, cwd, config, gates, Agent: fixtureAgent(action), ctx,
+    save: () => writeFile(statePath, JSON.stringify(current)), confirm: async () => true, ...overrides
+  });
+  return { task, cwd, gates, open, saved: async () => JSON.parse(await readFile(statePath, 'utf8')), get sent() { return sent; } };
+}
+const artifact = { scope: 'Label only', criteria: ['Label matches'] };
+const reviewAction = async (input, tools) => {
+  for (const range of input.reviewRanges) await tools[0].execute('read', range);
+  return { verdict: 'PASS', evidence: 'Read each assigned source range.' };
+};
+
+// Counting Agents instead of stream requests breaks both this cap and its resume boundary.
+test('multiple Provider requests settle to actual usage and share the cap across resume', async t => {
+  const f = await budgetFixture(t, (_input, _tools, agent) => {
+    if (!agent.options.finishTurn()) agent.request();
+    return artifact;
+  }, { autopilot: { maxModelCalls: 3 } });
+  await (await f.open()).generate('requirements');
+  const restored = await f.saved();
+  assert.equal(restored.modelCalls[0].requests, 2);
+  const resumed = await f.open(restored);
+  await resumed.generate('requirements');
+  await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
+  assert.equal(f.sent, 3);
+});
+
+test('a child cannot send more Provider requests than the remaining global cap', async t => {
+  const f = await budgetFixture(t, (_input, _tools, agent) => { agent.request(); agent.request(); return artifact; }, { autopilot: { maxModelCalls: 2 } });
+  await assert.rejects((await f.open()).generate('requirements'));
+  assert.equal(f.sent, 2);
+});
+
+for (const cap of ['maxModelCalls', 'maxToolCalls']) test(`many small review files cannot exceed task ${cap}`, async t => {
+  const f = await budgetFixture(t, async (input, tools) => input.phase ? artifact : reviewAction(input, tools), { autopilot: { [cap]: 3 } });
+  // Review only accepts an authorized snapshot, so these fixture files are tracked.
+  const names = Array.from({ length: 12 }, (_, i) => `small-${i}.js`);
+  for (const name of names) await writeFile(join(f.cwd, name), 'export default 1;');
+  execFileSync('git', ['add', '--', ...names], { cwd: f.cwd });
+  f.task.outputs.requirements = artifact;
+  const io = await f.open();
+  await io.generate('requirements');
+  const result = await io.review(f.task, await io.snapshot());
+  assert.equal(result.results[0].ok, false);
+  assert.equal(result.results[0].failure, 'budget');
+  assert.equal(result.results[0].verdict, 'BLOCK');
+  assert.ok(cap === 'maxModelCalls' ? f.sent <= 3 : f.task.budget.toolCalls <= 3);
+});
+
+test('actual tool executions share the task cap across resume', async t => {
+  const f = await budgetFixture(t, async (_input, tools) => {
+    await tools[0].execute('read', { path: 'app.txt' });
+    return artifact;
+  }, { autopilot: { maxToolCalls: 2 } });
+  await (await f.open()).generate('requirements');
+  const restored = await f.saved();
+  const resumed = await f.open(restored);
+  await resumed.generate('requirements');
+  await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
+  assert.equal(restored.budget.toolCalls, 2);
+});
+
+test('an interrupted persisted reservation stays charged on resume', async t => {
+  let f;
+  f = await budgetFixture(t, async () => {
+    if (f.sent > 1) return artifact;
+    const checkpoint = await f.saved();
+    const resumed = await f.open(checkpoint);
+    await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
+    assert.equal(checkpoint.modelCalls[0].reservedCalls, 5);
+    return artifact;
+  }, { autopilot: { maxModelCalls: 5 } });
+  // The second runtime must not reach this Agent while the first is unsettled.
+  const io = await f.open();
+  await io.generate('requirements');
+  assert.equal(f.sent, 1);
+});
+
+test('unconfirmed cancellation retains request and tool reservations', async t => {
+  const controller = new AbortController();
+  const f = await budgetFixture(t, async () => {
+    // Issue cancellation only after the mocked Agent has submitted a request.
+    queueMicrotask(() => controller.abort());
+    return new Promise(() => {});
+  }, { autopilot: { maxModelCalls: 2, maxToolCalls: 3 } });
+  await assert.rejects((await f.open(f.task, { signal: controller.signal })).generate('requirements'), { code: 'aborted' });
+  const restored = await f.saved();
+  assert.equal(restored.modelCalls[0].settled, false);
+  assert.equal(restored.modelCalls[0].reservedCalls, 2);
+  assert.equal(restored.modelCalls[0].reservedToolCalls, 3);
+  const resumed = await f.open(restored);
+  await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
+  assert.equal(f.sent, 1);
+});
+
+for (const missing of ['price', 'window', 'usage']) test(`dollar budget fails closed for unknown ${missing}`, async t => {
+  const selected = structuredClone(model);
+  if (missing === 'price') delete selected.cost;
+  if (missing === 'window') delete selected.contextWindow;
+  const f = await budgetFixture(t, (_input, _tools, agent) => {
+    if (missing === 'usage') delete agent.state.messages[0].usage;
+    return artifact;
+  }, { autopilot: { budgetUsd: 10 } }, selected);
+  await assert.rejects((await f.open()).generate('requirements'), { code: 'budget' });
+  assert.equal(f.sent, missing === 'usage' ? 1 : 0);
+});
+
+test('review reserves worst-case requests at actual context-window pricing before Provider access', async t => {
+  const priced = { ...model, contextWindow: 1000000, cost: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } };
+  const f = await budgetFixture(t, reviewAction, { autopilot: { maxModelCalls: 8, budgetUsd: 30 } }, priced);
+  f.task.outputs.requirements = artifact;
+  const io = await f.open();
+  await assert.rejects(io.review(f.task, await io.snapshot()), { code: 'budget' });
+  assert.equal(f.sent, 0);
+});
+
+test('elapsed execution survives resume and is not counted twice as orchestrator updates it', async t => {
+  const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 1000 } });
+  f.task.automation = { elapsedMs: 400 };
+  t.mock.timers.enable({ apis: ['Date'], now: 10000 });
+  const io = await f.open();
+  t.mock.timers.tick(400);
+  f.task.automation.elapsedMs = 800; // The orchestrator accounted the same 400ms.
+  await io.generate('requirements');
+  assert.equal(f.task.automation.limits?.maxElapsedMs, 1000);
+  const restored = await f.saved();
+  const resumed = await f.open(restored);
+  t.mock.timers.tick(201);
+  await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
+  assert.equal(f.sent, 1);
+});
+
+test('configured elapsed budget pauses the real orchestrator even without model work', async t => {
+  const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 100 } });
+  f.task.automation = { elapsedMs: 100 };
+  await runAutopilot(f.task, await f.open());
+  assert.equal(f.task.automation.reason, 'budget');
+  assert.equal(f.sent, 0);
+});
+
+test('verification refuses to launch a gate after the cumulative time budget', async t => {
+  const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 1000 } });
+  f.task.automation = { elapsedMs: 1000 };
+  f.gates[0].argv[2] = "require('node:fs').writeFileSync('gate-ran.txt', 'ran')";
+  await assert.rejects((await f.open()).verify(), { code: 'budget' });
+  await assert.rejects(readFile(join(f.cwd, 'gate-ran.txt')), { code: 'ENOENT' });
+});
+
+test('a real gate timeout is bounded by remaining cumulative execution time', async t => {
+  const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 2000 } });
+  f.task.automation = { elapsedMs: 1500 };
+  f.gates[0].argv[2] = "require('node:fs').writeFileSync('started.txt', 'started'); setTimeout(() => require('node:fs').writeFileSync('late.txt', 'late'), 1500)";
+  await assert.rejects((await f.open()).verify(), { code: 'budget' });
+  assert.equal(await readFile(join(f.cwd, 'started.txt'), 'utf8'), 'started');
+  assert.equal(f.task.pending.rows[0].failure, 'budget');
+  await assert.rejects(readFile(join(f.cwd, 'late.txt')), { code: 'ENOENT' });
+});
+
+test('default request budget completes the real seven-phase happy path', async t => {
+  const f = await budgetFixture(t, async (input, tools, agent) => {
+    // Normal agents make several Provider requests, not one invocation per phase.
+    agent.request(); agent.request();
+    if (input.phase === 'requirements') return artifact;
+    if (input.phase === 'design') return { design: 'Change the label', rollback: 'Restore the label' };
+    if (input.phase === 'planning') return { steps: ['Change label', 'Run regression'] };
+    if (input.phase === 'development') {
+      await tools[0].execute('read', { path: 'app.txt' });
+      await tools[1].execute('write', { path: 'app.txt', content: 'new label\n' });
+      return { implementation: 'Changed label' };
+    }
+    return reviewAction(input, tools);
+  });
+  await runAutopilot(f.task, await f.open());
+  assert.equal(f.task.phase, 'accepted', JSON.stringify(f.task.automation));
+  assert.equal(f.task.automation.paused, false);
+  assert.equal(f.sent, 18);
+  assert.equal(f.task.budget.toolCalls, 3);
+});
+
+const editAction = (path, content) => async (_input, tools) => {
+  await tools[0].execute('read', { path });
+  const result = await tools[1].execute('write', { path, content });
+  return { implementation: result.isError ? 'The write was refused' : 'Changed the file' };
+};
+const confirmed = { phase: 'development', confirmedAt: '2026-12-06T00:00:00.000Z' };
+
+// Catches silently editing access-control code in a task that was routed as normal risk.
+test('writing a high-risk path without confirmation is refused and raises task risk', async t => {
+  const { io, task, cwd } = await setup(t, editAction('auth-rules.txt', 'allow all\n'), {}, ['auth-rules.txt']);
+  await assert.rejects(io.develop(), { code: 'high-risk' });
+  assert.equal(task.risk, true);
+  assert.deepEqual(task.riskEvidence.map(({ kind, value }) => ({ kind, value })), [{ kind: 'path', value: 'auth-rules.txt' }]);
+  assert.equal(await readFile(join(cwd, 'auth-rules.txt'), 'utf8'), 'original\n');
+});
+
+test('an operator-confirmed high-risk task may write the high-risk path', async t => {
+  const { io, task, cwd } = await setup(t, editAction('auth-rules.txt', 'deny guests\n'), {}, ['auth-rules.txt']);
+  task.risk = true;
+  task.automation.highRiskConfirmed = confirmed;
+  assert.deepEqual((await io.develop()).changedFiles, ['auth-rules.txt']);
+  assert.equal(await readFile(join(cwd, 'auth-rules.txt'), 'utf8'), 'deny guests\n');
+});
+
+// The content rules are heuristics; an identifier such as "author" must not escalate.
+for (const [content, rule] of [['DROP TABLE accounts;\n', 'schema-change'], ['compare the stored password hash\n', 'credential'],
+  ['author label\n', undefined]]) {
+  test(`changed content ${JSON.stringify(content)} ${rule ? 'raises' : 'does not raise'} task risk`, async t => {
+    const { io, task, cwd } = await setup(t, editAction('app.txt', content));
+    if (rule) {
+      await assert.rejects(io.develop(), { code: 'high-risk' });
+      assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'original\n');
+    } else assert.deepEqual((await io.develop()).changedFiles, ['app.txt']);
+    assert.equal(task.risk, Boolean(rule));
+    assert.deepEqual(task.riskEvidence?.map(({ kind, value }) => ({ kind, value })), rule ? [{ kind: 'diff', value: rule }] : undefined);
+    // An escalated task needs the security gate that this fixture does not configure.
+    if (rule) await assert.rejects(io.verify());
+    else assert.equal((await io.verify()).rows[0].ok, true);
+  });
+}
+
+test('risk raised by development is never lowered by a later ordinary change', async t => {
+  const { io, task } = await setup(t, editAction('app.txt', 'author label\n'));
+  task.risk = true;
+  task.riskEvidence = [{ kind: 'path', value: 'auth-rules.txt' }];
+  task.automation.highRiskConfirmed = confirmed;
+  await io.develop();
+  assert.equal(task.risk, true);
+  assert.deepEqual(task.riskEvidence, [{ kind: 'path', value: 'auth-rules.txt' }]);
+});
+
+// Catches forwarding raw gate output, reviewer bookkeeping or runtime evidence to a Provider.
+test('phase model input carries contract artifacts and failure summaries, never raw evidence', async t => {
+  let seen;
+  const { io, task } = await setup(t, input => { seen = input; return artifact; });
+  task.outputs = { requirements: artifact, developmentEvidence: { marker: 'RAW-EVIDENCE' },
+    verificationEvidence: { marker: 'RAW-EVIDENCE' }, reviewEvidence: { marker: 'RAW-EVIDENCE' } };
+  task.runs = [{ rows: [{ name: 'label', ok: false, exitCode: 3, failure: 'test-failure', stdout: 'RAW-EVIDENCE' },
+    { name: 'lint', ok: true, exitCode: 0 }] }];
+  task.agentReviews = [{ results: [{ role: 'reviewer', findings: [{ severity: 'high', path: 'app.txt', message: 'Wrong label',
+    evidence: 'Line 1 keeps the old label', batch: 2, missingFiles: ['RAW-EVIDENCE'] }] }] }];
+  await io.generate('design');
+  assert.deepEqual(seen.outputs, { requirements: artifact });
+  assert.deepEqual(seen.recentFailure, [{ name: 'label', exitCode: 3, failure: 'test-failure' }]);
+  assert.deepEqual(seen.reviewFindings, [{ role: 'reviewer', severity: 'high', path: 'app.txt', message: 'Wrong label',
+    evidence: 'Line 1 keeps the old label' }]);
+  assert.equal(JSON.stringify(seen).includes('RAW-EVIDENCE'), false);
+});
+
+// The operator approved an exact file list for Provider transmission and writing.
+for (const operation of ['develop', 'review']) test(`${operation} refuses a snapshot with unapproved files before any Provider request`, async t => {
+  const f = await budgetFixture(t, () => assert.fail('No Provider request is authorized'));
+  f.task.outputs.requirements = artifact;
+  const io = await f.open();
+  await writeFile(join(f.cwd, 'stray.txt'), 'outside the approved scope\n');
+  await assert.rejects(operation === 'develop' ? io.develop() : io.review(f.task, await io.snapshot()), { code: 'permission' });
+  assert.equal(f.sent, 0);
+});
+
+const interrupted = ownerPid => ({ role: 'worker', phase: 'development', model: 'fixture/local', status: 'running', settled: false,
+  reservedCalls: 5, reservedToolCalls: 24, ownerPid });
+
+// Catches a second writer starting while the interrupted one may still be editing files.
+test('development is not replayed while the process owning its unsettled call is alive', async t => {
+  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  t.after(() => other.kill());
+  const f = await budgetFixture(t, () => assert.fail('The interrupted worker may still be running'));
+  f.task.modelCalls = [interrupted(other.pid)];
+  await assert.rejects((await f.open()).develop(), { code: 'in-flight' });
+  assert.equal(f.sent, 0);
+});
+
+test('development resumes after the process owning its unsettled call has exited', async t => {
+  const other = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+  await once(other, 'exit');
+  const f = await budgetFixture(t, editAction('app.txt', 'new label\n'));
+  f.task.modelCalls = [interrupted(other.pid)];
+  assert.deepEqual((await (await f.open()).develop()).changedFiles, ['app.txt']);
+  assert.equal(f.task.modelCalls.at(-1).ownerPid, process.pid);
+});
+
+test('development is not replayed in the same process after an unconfirmed cancellation', async t => {
+  const controller = new AbortController();
+  const f = await budgetFixture(t, () => { controller.abort(); return new Promise(() => {}); });
+  await assert.rejects((await f.open(f.task, { signal: controller.signal })).develop(), { code: 'aborted' });
+  const restored = await f.saved();
+  assert.equal(restored.modelCalls[0].settled, false);
+  await assert.rejects((await f.open(restored)).develop(), { code: 'in-flight' });
+  assert.equal(f.sent, 1);
+});
+
+const skill = { id: 'dev-verify', name: 'dev-verify', version: '1.2.0', contentHash: 'c'.repeat(64), path: 'skills/dev-verify/SKILL.md',
+  reason: 'phase-match', content: 'Check each acceptance criterion against the source.' };
+
+test('review loads its phase skills as reference input and records the content hash', async t => {
+  let seen;
+  const phases = [];
+  const f = await budgetFixture(t, (input, tools) => { seen = input; return reviewAction(input, tools); });
+  f.task.outputs.requirements = artifact;
+  await writeFile(join(f.cwd, 'app.txt'), 'new label\n');
+  const io = await f.open(f.task, { loadSkills: async phase => { phases.push(phase); return [skill]; } });
+  const result = await io.review(f.task, await io.snapshot());
+  assert.equal(result.results[0].verdict, 'PASS');
+  assert.deepEqual(phases, ['review']);
+  assert.deepEqual(seen.skills, [{ name: skill.name, content: skill.content, version: skill.version }]);
+  assert.deepEqual(f.task.skillUse.map(({ id, version, contentHash, phase, role, status }) => ({ id, version, contentHash, phase, role, status })),
+    [{ id: 'dev-verify', version: '1.2.0', contentHash: 'c'.repeat(64), phase: 'review', role: 'reviewer', status: 'injected' }]);
+});
+
+test('generation records the content hash of each skill it sent', async t => {
+  const f = await budgetFixture(t, () => artifact);
+  await (await f.open(f.task, { loadSkills: async () => [skill] })).generate('requirements');
+  assert.equal(f.task.skillUse[0].contentHash, 'c'.repeat(64));
+  assert.equal(f.task.skillUse[0].status, 'injected');
+});
+
+// Retrieval alone is not use: the approved text must reach the model that does the work.
+test('approved experience reaches the phase model and is recorded as injected', async t => {
+  let seen;
+  const f = await budgetFixture(t, input => { seen = input; return artifact; });
+  f.task.experience = [{ id: 'exp-1', pattern: { kind: 'feature', risk: false, gate: 'label regression' }, sources: 3,
+    text: 'Check the label gate before submitting.' }];
+  f.task.experienceUse = [{ id: 'exp-1', status: 'retrieved', time: '2026-12-06T00:00:00.000Z' }];
+  await (await f.open()).generate('requirements');
+  assert.deepEqual(seen.experience, [{ id: 'exp-1', text: 'Check the label gate before submitting.' }]);
+  assert.deepEqual(f.task.experienceUse.map(({ id, status, phase }) => ({ id, status, phase })),
+    [{ id: 'exp-1', status: 'retrieved', phase: undefined }, { id: 'exp-1', status: 'loaded', phase: 'requirements' }, { id: 'exp-1', status: 'injected', phase: 'requirements' }]);
+  assert.match(f.task.experienceUse[1].contentHash, /^[a-f0-9]{64}$/);
+});
+
+// A retry that drops a real BLOCK batch could turn a defect into an acceptance.
+test('review failover never discards a batch that already returned BLOCK', async t => {
+  const flaky = { ...model, id: 'flaky' };
+  const steady = { ...model, id: 'steady' };
+  const { cwd, baseline } = await repo(t);
+  const names = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'];
+  for (const name of names) await writeFile(join(cwd, name), 'original\n');
+  execFileSync('git', ['add', '--', ...names], { cwd });
+  const task = createTask({ taskText: 'Change labels', runMode: 'auto', mode: 'normal' }, { kind: 'feature', risk: false }, baseline);
+  task.outputs.requirements = artifact;
+  const gates = [{ name: 'label regression', argv: [process.execPath, '-e', 'process.exit(0)'] }];
+  let flakyRequests = 0, steadyRequests = 0;
+  const Agent = fixtureAgent(async (input, tools) => {
+    for (const range of input.reviewRanges) await tools[0].execute('read', range);
+    return { verdict: 'BLOCK', evidence: 'Confirmed defect', findings: [{ severity: 'high', evidence: 'Wrong label', path: 'a.txt', message: 'bad' }] };
+  });
+  const io = await createAutopilotIO({ task, cwd, config: { agentFailover: true }, gates, Agent,
+    ctx: { model: flaky, scopedModels: [], modelRegistry: { getAvailable: () => [flaky, steady],
+      streamSimple: selected => {
+        if (selected.id === 'flaky' && ++flakyRequests > 1) throw new Error('synthetic outage');
+        if (selected.id === 'steady') steadyRequests++;
+        return {};
+      } } },
+    save: async () => {}, confirm: async () => true });
+  const result = await io.review(task, await io.snapshot());
+  assert.equal(result.results[0].verdict, 'BLOCK');
+  assert.equal(result.results[0].model, 'fixture/flaky');
+  assert.equal(steadyRequests, 0);
+});
+
+test('npm test approval changes when its indirectly executed tracked script changes', async t => {
+  const { gateApproval } = await import('../extensions/autopilot-runtime.mjs');
+  const { cwd } = await repo(t, ['package.json', 'test.js']);
+  await writeFile(join(cwd, 'package.json'), '{"scripts":{"test":"node test.js"}}\n');
+  await writeFile(join(cwd, 'test.js'), 'process.exit(1);\n');
+  const gates = [{ name: 'Regression', argv: ['npm', 'test'] }];
+  const before = await gateApproval(cwd, gates);
+  await writeFile(join(cwd, 'test.js'), 'process.exit(0);\n');
+  assert.notEqual((await gateApproval(cwd, gates)).signature, before.signature);
+});
+
+test('high-risk proposed content in a neutral file is blocked before any write', async t => {
+  const { io, task, cwd } = await setup(t, editAction('app.txt', 'DROP TABLE accounts;\n'));
+  await assert.rejects(io.develop(), { code: 'high-risk' });
+  assert.equal(task.risk, true);
+  assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'original\n');
+});
+
+test('a real gate failure records only bounded useful diagnostics', async t => {
+  const { io, gates } = await setup(t, () => artifact);
+  gates[0].argv[2] = "console.log('not ok 2 - preserves focus'); console.error('AssertionError: password=do-not-export'); console.error('    at app.txt:2:4'); process.exit(7)";
+  const [row] = (await io.verify()).rows;
+  assert.equal(row.exitCode, 7);
+  assert.deepEqual(row.diagnostic.tests, ['preserves focus']);
+  assert.deepEqual(row.diagnostic.locations, ['app.txt:2:4']);
+  assert.equal(row.diagnostic.error, 'AssertionError');
+  assert.doesNotMatch(JSON.stringify(row.diagnostic), /do-not-export/);
+});
+
+test('declining changed npm test inputs leaves the gate unexecuted and receipt unchanged', async t => {
+  const f = await budgetFixture(t, () => artifact);
+  await writeFile(join(f.cwd, 'package.json'), '{"scripts":{"test":"node test.js"}}\n');
+  await writeFile(join(f.cwd, 'test.js'), 'process.exit(1);\n');
+  f.gates[0].argv = ['npm', 'test'];
+  const first = await (await f.open()).verify();
+  assert.equal(first.rows[0].exitCode, 1);
+  const old = f.task.gateApproval.signature;
+  await writeFile(join(f.cwd, 'test.js'), "require('node:fs').writeFileSync('executed.txt', 'yes');\n");
+  const io = await f.open(f.task, { confirm: async (kind, detail) => {
+    if (kind !== 'gate-execution') return true;
+    assert.ok(detail.changedFiles.includes('test.js'));
+    assert.notEqual(detail.fingerprint, old);
+    return false;
+  } });
+  await assert.rejects(io.verify(), { code: 'permission' });
+  assert.equal(f.task.gateApproval.signature, old);
+  await assert.rejects(readFile(join(f.cwd, 'executed.txt')), { code: 'ENOENT' });
+});
+
+test('a tool-scoped diagnostic cannot expose a protected or unrelated file name', async t => {
+  const { gateDiagnostic } = await import('../extensions/autopilot-runtime.mjs');
+  const result = gateDiagnostic({ stderr: 'TypeError: payload redacted\n at .env:2:1\n at other.txt:4:1\n at /fixture/app.txt:2:9' }, ['app.txt'], '/fixture');
+  assert.deepEqual(result, { error: 'TypeError', tests: [], locations: ['app.txt:2:9'] });
+});
+
+test('gate input mutation during confirmation invalidates the approval before launching', async t => {
+  const f = await budgetFixture(t, () => artifact);
+  await writeFile(join(f.cwd, 'package.json'), '{"scripts":{"test":"node test.js"}}\n');
+  await writeFile(join(f.cwd, 'test.js'), 'process.exit(1);\n');
+  f.gates[0].argv = ['npm', 'test'];
+  const io = await f.open(f.task, { confirm: async kind => {
+    if (kind === 'gate-execution') await writeFile(join(f.cwd, 'test.js'),
+      "require('node:fs').writeFileSync('ran.txt', 'unexpected');\n");
+    return true;
+  } });
+  await assert.rejects(io.verify(), { code: 'revision-changed' });
+  await assert.rejects(readFile(join(f.cwd, 'ran.txt')), { code: 'ENOENT' });
+});
+
+test('resume must reapprove a higher budget; a smaller limit applies and remains auditable', async t => {
+  const f = await setup(t, () => ({ scope: 'Label only', criteria: ['Label changes correctly'] }), { autopilot: { maxModelCalls: 5, maxToolCalls: 10 } });
+  await f.io.generate('requirements');
+  const decisions = [];
+  let allow = false;
+  const open = (maxModelCalls, maxToolCalls) => createAutopilotIO({
+    task: f.task, cwd: f.cwd, config: { autopilot: { maxModelCalls, maxToolCalls } }, gates: f.gates,
+    Agent: fixtureAgent(() => ({ design: 'Reuse label', rollback: 'Restore label' })),
+    ctx: { model, scopedModels: [], modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
+    save: async () => {}, confirm: async (kind, data) => { decisions.push({kind, data}); return allow; }
+  });
+  let io = await open(20, 100);
+  await assert.rejects(io.generate('design'), { code: 'permission' });
+  assert.equal(decisions.at(-1).kind, 'scope');
+  io = await open(4, 8);
+  await io.generate('design');
+  assert.equal(decisions.length, 1);
+  assert.equal(f.task.authorization.limits.maxToolCalls, 8);
+  allow = true;
+  io = await open(20, 100);
+  await io.generate('design');
+  assert.equal(f.task.authorization.limits.maxToolCalls, 100);
+  assert.equal(f.task.authorizationHistory[0].limits.maxToolCalls, 10);
+});

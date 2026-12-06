@@ -1,0 +1,189 @@
+import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai';
+
+import { knowledgeText, scenarios } from '../../evaluation/scenarios.mjs';
+
+export default function fixture(pi) {
+  pi.registerProvider('fixture', {
+    baseUrl: 'http://127.0.0.1:1',
+    apiKey: 'local-test-marker',
+    api: 'fixture-api',
+    models: ['reviewer', 'second', 'fails', 'over-budget-block', 'learner'].map(id => ({
+      id, name: 'Deterministic ' + id, reasoning: false, input: ['text'],
+      cost: { input: ['over-budget-block','learner'].includes(id) ? 1 : 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32000, maxTokens: 4096
+    })),
+    streamSimple(model, context) {
+      const stream = createAssistantMessageEventStream();
+      const tools = getCurrentTools(context.messages);
+      const results = context.messages.filter(message => message.role === 'toolResult');
+      const prompt = context.messages.findLast(message => message.role === 'user')?.content;
+      const promptText = typeof prompt === 'string' ? prompt : prompt?.[0]?.text;
+      let input;
+      try { input = JSON.parse(promptText); } catch { input = {}; }
+      const call = (name, args, id) => ({ type: 'toolCall', id, name, arguments: args });
+      if (input.jobId && process.env.PI_DEV_FIXTURE_STOP_WORKER === '1') process.exit(87);
+      let content;
+      const expected = process.env.PI_DEV_FIXTURE_PONYTAIL;
+      if (expected && (input.phase || Array.isArray(input.reviewRanges))) {
+        const prompt = getCurrentSystemPrompt(context.messages);
+        const count = (prompt.match(/Engineering Policy · Ponytail/g) ?? []).length;
+        const security = input.focus?.includes('独立安全审查');
+        if (count !== (expected === 'on' && !security ? 1 : 0)) throw new Error('Unexpected Ponytail policy in actual Provider request');
+        if (expected === 'on' && input.phase === 'design' && !prompt.includes('ultra · architect')) throw new Error('Architect policy missing');
+        if (expected === 'on' && input.phase === 'development' && !prompt.includes('full · implementer')) throw new Error('Implementer policy missing');
+        if (Array.isArray(input.reviewRanges)) {
+          const reviewSkill = (input.skills ?? []).filter(skill => skill.name === 'ponytail-review');
+          if (reviewSkill.length !== (expected === 'on' && !security ? 1 : 0)) throw new Error('Unexpected review rubric count');
+        }
+      }
+      if (input.phase === 'development' && input.task === 'Update widget source' && input.recentFailure?.length) {
+        const failure = input.recentFailure[0];
+        if (failure.exitCode !== 7 || failure.diagnostic?.error !== 'AssertionError' ||
+            failure.diagnostic?.tests?.[0] !== 'preserves widget' ||
+            failure.diagnostic?.locations?.[0] !== 'app.txt:1:1' || JSON.stringify(input).includes('fixture-never-send')) {
+          throw new Error('Repair input must receive bounded diagnostic evidence only');
+        }
+      }
+      if (input.task?.startsWith('Restore caption memory')) {
+        const hasKnowledge = input.knowledge?.some(row=>row.excerpt === 'Caption memory uses the dedicated fixture helper.');
+        if (input.phase && process.env.PI_DEV_FIXTURE_EXPECT_NOTE === '1' && !hasKnowledge) {
+          throw new Error('Approved knowledge passage was not sent');
+        }
+        if (input.phase && process.env.PI_DEV_FIXTURE_EXPECT_NOTE === '0' && input.knowledge?.length) {
+          throw new Error('Stale or unrelated knowledge was sent');
+        }
+        if (input.phase === 'development' && input.recentFailure?.length) {
+          const names = (input.skills ?? []).map(skill=>skill.name);
+          if (process.env.PI_DEV_FIXTURE_EXPECT_UPSTREAM === '1' &&
+              names.filter(name=>name==='systematic-debugging').length!==(process.env.PI_DEV_FIXTURE_EXPECT_LEARNED==='1'?0:1)) throw new Error('Fixed upstream Skill missing or duplicated');
+          const learned = names.filter(name=>name.startsWith('learned-'));
+          const expected = process.env.PI_DEV_FIXTURE_EXPECT_LEARNED;
+          if (expected === '1' && learned.length!==1 || expected === '0' && learned.length) throw new Error('Unexpected learned Skill in Provider input');
+        }
+      }
+      const reference = process.env.PI_DEV_EVAL_REFERENCE;
+      const scenario = reference ? JSON.parse(reference) : scenarios[process.env.PI_DEV_EVAL_CASE];
+      const files = scenario ? Object.keys(scenario.edits) : [];
+      if (input.learningDraft) {
+        content=[{type:'text',text:JSON.stringify({rootCause:null,fix:'Reuse the caption recovery output',conditions:['caption memory'],counterConditions:[]})}];
+      } else if (input.healthProbe) {
+        content=[{type:'text',text:'OK'}];
+      } else if (scenario && input.jobId) {
+        content = !results.length ? input.readFiles.map((path,i)=>call('read_review_file',{path},'eval-worker-read-'+i)) :
+          results.length===input.readFiles.length ? input.files.map((path,i)=>call('write_worker_file',{path,content:scenario.edits[path]},'eval-worker-write-'+i)) :
+          [{type:'text',text:'Fixture worker completed its scoped change'}];
+      } else if (scenario && input.phase) {
+        if (input.phase==='development' && input.recentFailure?.length && process.env.PI_DEV_EVAL_EXPECT_SKILL) {
+          const injected=(input.skills ?? []).some(row=>row.name==='systematic-debugging');
+          if (injected !== (process.env.PI_DEV_EVAL_EXPECT_SKILL==='1')) throw new Error('Unexpected debugging Skill payload');
+        }
+        if (process.env.PI_DEV_EVAL_EXPECT_NOTE) {
+          const injected=(input.knowledge ?? []).some(row=>row.excerpt===knowledgeText);
+          if (injected !== (process.env.PI_DEV_EVAL_EXPECT_NOTE==='1')) throw new Error('Unexpected knowledge payload');
+        }
+        const asParallel = scenario.independent && ['workflow','swarm','role-default','role-split','budget'].includes(process.env.PI_DEV_EVAL_ARM);
+        const jobs = files.map((path,i)=>({jobId:'item-'+i,objective:'Update '+path,dependencies:[],readFiles:[path],
+          writeFiles:[path],createFiles:[],requiredCapabilities:[],estimatedBudget:3,
+          acceptanceCriteria:[{description:'Verify behavior in the fixed suite',gate:'Behavior'}]}));
+        const base = {
+          requirements:{ scope:input.task,criteria:['Pass the named behavior gate'],
+            ...(scenario.browserGate ? {browserGate:scenario.browserGate} : {}) },
+          design:{design:'Change the existing project source',rollback:'Restore the baseline Git version' },
+          planning:{steps:['Read the scoped source and implement the behavior','Run the approved behavioral assertions'] },
+          development:{implementation:'Updated the approved files through the guarded tool'}
+        };
+        if (input.phase==='planning' && asParallel && !results.length ||
+            input.phase==='development' && !results.length) {
+          content=files.map((path,i)=>call('read_review_file',{path},'eval-read-'+i));
+        } else if (input.phase==='development' && results.length===files.length) {
+          content=files.map((path,i)=>call('write_worker_file',{path,content:scenario.redo && !input.recentFailure?.length ?
+            'export const slug = (text: string) => text.toLowerCase().replace(/ +/g,"-");\n' : scenario.edits[path]},'eval-write-'+i));
+        } else {
+          if (asParallel && input.phase==='planning') base.planning.jobs=jobs;
+          const output=input.phase==='brief' ? {assessment:{complexity:files.length>1?'complex':'small',
+            escalate:files.length>1, affectedFiles:files, dependencies:[]}, requirements:base.requirements,design:base.design,
+            planning:base.planning} : base[input.phase];
+          content=[{type:'text',text:JSON.stringify(output)}];
+        }
+      } else if (scenario && process.env.PI_DEV_EVAL_ARM==='plain' && !Array.isArray(input.reviewRanges)) {
+        content = !results.length ? files.map((path,i)=>call('read',{path},'eval-plain-read-'+i)) :
+          results.length===files.length ? files.map((path,i)=>call('write',{path,content:scenario.edits[path]},'eval-plain-write-'+i)) :
+          [{type:'text',text:'Fixture complete'}];
+      } else if (input.phase) {
+        const path = input.task === 'Update fixture caption' ? 'reuse.mjs' : input.approvedFiles.find(file => file === 'app.txt') ?? input.approvedFiles[0];
+        const adaptivePlan = input.task.startsWith('Implement fixture pair') && (!input.task.endsWith('adaptive') || input.reason);
+        if (input.task.endsWith('adaptive') && input.phase === 'development' && !input.revisedPlan) {
+          content = [{type:'text',text:JSON.stringify({reassess:'independent-work'})}];
+        } else if (input.phase === 'planning' && adaptivePlan && !results.length) {
+          content = ['app.txt','extra.txt'].map((path,i)=>call('read_review_file',{path},'plan-'+i));
+        } else if (input.phase === 'planning' && adaptivePlan) {
+          const jobs = ['app.txt','extra.txt'].map((path,i)=>({
+            jobId:'job'+i,objective:'Update '+path,dependencies:[],readFiles:[path],writeFiles:[path],createFiles:[],
+            acceptanceCriteria:[{description:'Check the new file contents',path,contains:'new swarm '+path+'\n'}],requiredCapabilities:[i?'secondary':'primary'],estimatedBudget:3
+          }));
+          if (input.task.endsWith('swarm')) for (const job of jobs) {
+            job.acceptanceCriteria.push({description:'Run the integration behavior check',gate:'Integrated pair'});
+          }
+          if (input.task.endsWith('create') || input.task.endsWith('partial')) {
+            jobs[1].createFiles=['new.txt'];
+            jobs[1].acceptanceCriteria.push({description:'Check the required additional file',path:'new.txt',contains:'new swarm new.txt\n'});
+            if (input.task.endsWith('partial')) jobs[1].objective += ' partial-fixture';
+          }
+          if (input.task.endsWith('chain')) { jobs[1].dependencies=['job0']; jobs[1].readFiles.push('app.txt'); jobs.reverse(); }
+          content = [{type:'text',text:JSON.stringify({steps:['Implement scoped changes','Verify both outputs'],jobs})}];
+        } else if (input.phase === 'development' && !results.length) {
+          content = [call('read_review_file', { path }, 'auto-read')];
+        } else if (input.phase === 'development' && results.length === 1) {
+          content = [call('write_worker_file', { path, content: input.task === 'Exercise proposed content guard' ? 'DROP TABLE accounts;\n' : input.task === 'Update fixture caption'
+            ? "import { caption } from './shared.mjs';\nexport const button = caption('Continue');\n" : input.task.includes('authentication') ? 'auth updated\n' : input.recentFailure?.length ? 'auto repaired\n' : 'auto updated\n' }, 'auto-write')];
+        } else {
+          const outputs = {
+            requirements: { scope: 'Update the approved widget file', criteria: ['Widget source has the requested content'],
+              ...(input.task==='Exercise browser interaction gate' ? {browserGate:'Browser behavior'} : {}) }, 
+            design: { design: 'Change only the approved source file', rollback: 'Operator can restore the baseline commit' },
+            planning: { steps: ['Read and update the widget source', 'Run configured gates and independent review'] },
+            development: { implementation: 'Changed the approved widget source using the file tool' }
+          };
+          const phaseOutput = input.phase === 'brief' ? {
+            assessment: {complexity:'small',escalate:false,affectedFiles:[path],dependencies:[]}, requirements: outputs.requirements, design: outputs.design, planning: outputs.planning
+          } : outputs[input.phase];
+          content = [{ type: 'text', text: JSON.stringify(phaseOutput) }];
+        }
+      } else if (Array.isArray(input.reviewRanges)) {
+        const pending = input.reviewRanges.filter((_range, i) => !results.some(row => row.toolCallId === 'review-' + i));
+        content = pending.length ? pending.map(range => call('read_review_file',
+          { path: range.path, offset: range.offset, length: range.length }, 'review-' + input.reviewRanges.indexOf(range))) :
+          [{ type: 'text', text: results.some(row => row.isError) || (model.id === 'over-budget-block' || input.jobEvidence?.length && process.env.PI_DEV_FIXTURE_BLOCK_INTEGRATION === '1') ? 'BLOCK 受限读取失败' : 'PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查' }];
+      } else if (tools.some(tool => tool.name === 'write_worker_file')) {
+        if (input.jobId && !results.length) content = input.readFiles.map((path,i)=>call('read_review_file',{path},'worker-read-'+i));
+        else if (!results.some(row=>row.toolCallId.startsWith('swarm-write'))) {
+          content = input.files.filter(path => !(input.objective?.endsWith('partial-fixture') && path === 'new.txt')).map((path,i)=>call('write_worker_file',{path,content:'new swarm '+path+'\n'},'swarm-write-'+i));
+        } else content = [{ type:'text',text:'已修改合成测试项目' }];
+      } else if (promptText?.includes('Exercise fixture tool approvals')) {
+        content = results.length ? [{ type: 'text', text: 'Checked fixture tool responses' }] : [
+          call('bash', { command: 'printf fixture > shell-marker.txt' }, 'manual-shell'),
+          call('write', { path: '@config\u00a0alias.txt', content: 'updated fixture rules\n' }, 'manual-alias')
+        ];
+      } else {
+        content = results.length ? [{ type: 'text', text: '已修改合成测试项目' }] :
+          [call('write', { path: 'app.txt', content: 'new\n' }, 'main-write')];
+      }
+      const charge = model.id === 'over-budget-block' ? 5 : 0;
+      const output = {
+        role: 'assistant', api: model.api, provider: model.provider, model: model.id, timestamp: Date.now(),
+        usage: { input: 12, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 17,
+          cost: { input: charge, output: 0, cacheRead: 0, cacheWrite: 0, total: charge } },
+        stopReason: content.some(part => part.type === 'toolCall') ? 'toolUse' : 'stop', content
+      };
+      if (model.id === 'fails') {
+        output.stopReason = 'error';
+        output.errorMessage = 'synthetic provider unavailable';
+        stream.push({ type: 'error', reason: 'error', error: output });
+      } else {
+        stream.push({ type: 'start', partial: output });
+        stream.push({ type: 'done', reason: output.stopReason, message: output });
+      }
+      stream.end();
+      return stream;
+    }
+  });
+}

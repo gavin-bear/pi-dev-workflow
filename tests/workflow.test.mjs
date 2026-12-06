@@ -1,0 +1,538 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import factory from '../extensions/index.ts';
+import { withProjectState } from '../extensions/engine.mjs';
+import { chooseModel, eligible, parseArgs, route, safeTarget, validateConfig } from '../extensions/core.mjs';
+
+const main = { provider: 'local', id: 'main' };
+const peer = { provider: 'teams', id: 'peer' };
+
+test('task precedence, explicit override, modes, and delegation routes', () => {
+  assert.equal(route(parseArgs('修复页面报错'), {}).kind, 'fix');
+  assert.equal(route(parseArgs('--task=ui 修复页面报错'), {}).kind, 'ui');
+  assert.equal(route(parseArgs('--quality 跨模块重构'), { delegation: true, ponytail: { enabled: false } }).team, 'chain');
+  assert.equal(route(parseArgs('根因不明的回归'), { delegation: true, ponytail: { enabled: false } }).team, 'swarm');
+  assert.equal(route(parseArgs('比较多方案'), { delegation: true, ponytail: { enabled: false } }).team, 'arena');
+  assert.equal(route(parseArgs('--eco 根因不明的回归'), { delegation: true, ponytail: { enabled: false } }).team, 'single');
+  assert.equal(route(parseArgs('--single --quality 跨模块'), { delegation: true, ponytail: { enabled: false } }).team, 'single');
+  assert.throws(() => parseArgs('--eco --quality 冲突'));
+  assert.throws(() => parseArgs('--unknown a'));
+  assert.throws(() => validateConfig({ extraSkills: { ui: 'bad' } }));
+});
+
+test('model preferences cannot bypass allowed scope and provider policy', () => {
+  const models = { byRole: { reviewer: ['teams/peer'] }, byMode: { eco: { reviewer: ['local/main'] } } };
+  assert.equal(chooseModel([main, peer], main, { models }, { mode: 'eco', role: 'reviewer' }), main);
+  assert.equal(chooseModel([main, peer], main, { models }, { mode: 'normal', role: 'reviewer' }), peer);
+  assert.deepEqual(eligible([main, peer], [{ model: peer }], ['local']), []);
+  assert.equal(chooseModel([main], main, { models }, { role: 'reviewer' }), main);
+  assert.equal(chooseModel([peer], main, {}, { role: 'worker' }), undefined);
+});
+
+test('denies path traversal, sensitive file names, symlink escape and protected skill writes', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'pi-dev-paths-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const root = join(temp, 'project');
+  await mkdir(root);
+  await writeFile(join(temp, 'outside'), 'x');
+  await writeFile(join(root, '.env'), 'synthetic');
+  await symlink(join(temp, 'outside'), join(root, 'alias'));
+  await symlink(join(root, '.env'), join(root, 'inner'));
+  await symlink(join(temp, 'absent'), join(root, 'dangling'));
+  assert.equal(await safeTarget(root, 'missing/ok', true), true);
+  assert.equal(await safeTarget(root, '../outside', false), false);
+  assert.equal(await safeTarget(root, 'alias', false), false);
+  assert.equal(await safeTarget(root, 'inner', false), false);
+  assert.equal(await safeTarget(root, 'dangling', true), false);
+  assert.equal(await safeTarget(root, '.env', true), false);
+  assert.equal(await safeTarget(root, '@~/new', true), false);
+  assert.equal(await safeTarget(root, new URL('file:///tmp/dev-workflow-test').href, true), false);
+  await mkdir(join(root, 'Space dir'));
+  await symlink(join(temp, 'outside'), join(root, 'Space dir', 'alias'));
+  assert.equal(await safeTarget(root, 'Space\u00a0dir/alias', true), false);
+  assert.equal(await safeTarget(root, 'new', true, [await realpath(root)]), false);
+});
+
+async function harness(t) {
+  const temp = await mkdtemp(join(tmpdir(), 'pi-dev-workflow-'));
+  const cwd = await realpath(temp);
+  const configPath = join(cwd, 'workflow.json');
+  const previous = process.env.PI_DEV_WORKFLOW_CONFIG;
+  const previousState = process.env.PI_DEV_WORKFLOW_STATE_DIR;
+  process.env.PI_DEV_WORKFLOW_CONFIG = configPath;
+  process.env.PI_DEV_WORKFLOW_STATE_DIR = join(cwd, 'state');
+  const git = (...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
+  git('init', '-q');
+  await writeFile(join(cwd, '.gitignore'), 'state/\nworkflow.json\nvault/\n');
+  git('add', '.gitignore');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture root');
+  t.after(async () => {
+    if (previous === undefined) delete process.env.PI_DEV_WORKFLOW_CONFIG;
+    else process.env.PI_DEV_WORKFLOW_CONFIG = previous;
+    if (previousState === undefined) delete process.env.PI_DEV_WORKFLOW_STATE_DIR;
+    else process.env.PI_DEV_WORKFLOW_STATE_DIR = previousState;
+    await rm(temp, { recursive: true, force: true });
+  });
+  const hostCommands = [];
+  const commands = new Map(), hooks = new Map(), entries = [], prompts = [], calls = [], messages = [];
+  let current = main;
+  const ctx = {
+    cwd, isProjectTrusted: () => true, hasUI: true, isIdle: () => true, hasPendingMessages: () => false,
+    scopedModels: [],
+    get model() { return current; },
+    ui: {
+      notify: (message, level) => messages.push({ message, level }),
+      confirm: async () => true, setStatus: () => {}
+    },
+    getSystemPromptOptions: () => ({
+      skills: ['dev-feature', 'dev-debug', 'dev-ui', 'dev-review', 'dev-verify'].map(name => ({
+        name, filePath: fileURLToPath(new URL(`../skills/${name}/SKILL.md`, import.meta.url))
+      }))
+    }),
+    sessionManager: { getBranch: () => entries },
+    modelRegistry: {
+      getAll: () => [main, peer],
+      getAvailable: () => [main, peer],
+      streamSimple(model, context, options) {
+        calls.push({ model, context, options });
+        return {
+          async result() {
+            return { stopReason: 'stop', content: [{ type: 'text', text: '模拟独立建议' }], usage: { input: 10, output: 5 } };
+          }
+        };
+      }
+    }
+  };
+  factory({
+    getCommands: () => hostCommands,
+    registerCommand: (name, command) => commands.set(name, command.handler),
+    on: (event, handler) => hooks.set(event, handler),
+    setModel: async model => { current = model; return true; },
+    sendUserMessage: async prompt => { prompts.push(prompt); },
+    appendEntry: (customType, data) => entries.push({ type: 'custom', customType, data })
+  });
+  return {
+    ctx, cwd, entries, prompts, calls, messages, hostCommands,
+    configure: config => writeFile(configPath, JSON.stringify({ defaultRunMode: 'manual', ...config })),
+    run: (command, args = '') => commands.get(command)(args, ctx),
+    tool: (toolName, input) => hooks.get('tool_call')({ toolName, input }, ctx),
+    settle: () => hooks.get('agent_settled')({}, ctx)
+  };
+}
+
+test('extension dry-run then Chain calls, task resume and guarded tool lifecycle', async t => {
+  const h = await harness(t);
+  await h.configure({
+    delegation: true,
+    ponytail: { enabled: false },
+    models: { byRole: { reviewer: ['teams/peer'] } }
+  });
+  await h.run('workflow-doctor');
+  assert.match(h.messages.at(-1).message, /Skill 缺失或不可自动调用 无/);
+  await h.run('models-sync', 'teams');
+  assert.match(h.messages.at(-1).message, /teams\/peer/);
+  await h.run('dev', '--quality --dry-run 跨模块功能');
+  assert.equal(h.prompts.length + h.calls.length + h.entries.length, 0);
+  assert.match(h.messages.at(-1).message, /chain/);
+  await h.run('dev', '--quality 跨模块功能');
+  await h.run('dev-advance', '{"scope":"修改按钮","criteria":["取消可以恢复"]}');
+  await h.run('dev-advance', '{"design":"沿用组件","rollback":"回滚提交"}');
+  await h.run('dev-advance', '{"steps":["实现变更","运行测试"]}');
+  await h.run('dev-run');
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[1].model, peer);
+  assert.match(h.calls[1].context.messages[0].content, /上游建议/);
+  assert.match(h.prompts[0], /dev-feature/);
+  assert.match(h.prompts[0], /模拟独立建议/);
+  assert.equal((await h.tool('bash', { command: 'true' })).block, true);
+  assert.equal((await h.tool('write', { path: 'feature.txt' })), undefined);
+  await h.settle();
+  assert.equal(await h.tool('bash', { command: 'true' }), undefined);
+  await h.run('dev-resume');
+  assert.match(h.messages.at(-1).message, /development/);
+  assert.equal(h.prompts.length, 1);
+  await h.run('models-stats');
+  assert.match(h.messages.at(-1).message, /teams\/peer/);
+});
+
+test('review only reads, default model switch requires enablement, untrusted project cannot run', async t => {
+  const h = await harness(t);
+  await h.run('review', '看文件');
+  assert.equal((await h.tool('write', { path: 'data.txt' })).block, true);
+  assert.equal((await h.tool('mcp_unrelated', {})).block, true);
+  await h.settle();
+  await h.configure({ models: { byRole: { reviewer: ['teams/peer'] } } });
+  await h.run('review', '看文件');
+  assert.equal(h.prompts.length, 1);
+  assert.match(h.messages.at(-1).message, /保留了当前模型/);
+  await h.configure({ allowModelSwitch: true, models: { byRole: { reviewer: ['teams/peer'] } } });
+  await h.run('review', '看文件');
+  assert.equal(h.ctx.model, peer);
+  await h.settle();
+  h.ctx.isProjectTrusted = () => false;
+  await h.run('dev', '添加功能');
+  assert.match(h.messages.at(-1).message, /信任项目/);
+});
+
+test('Ponytail audit needs explicit scope and approval and uses read-only project tools', async t => {
+  const h = await harness(t);
+  await h.configure({});
+  await mkdir(join(h.cwd, 'src'));
+  await writeFile(join(h.cwd, 'src', 'valid.txt'), 'fixture');
+  await writeFile(join(h.cwd, 'outside.txt'), 'fixture');
+  await symlink('../outside.txt', join(h.cwd, 'src', 'alias'));
+  await h.run('dev-ponytail', 'audit');
+  assert.match(h.messages.at(-1).message, /相对路径/);
+  h.ctx.ui.confirm = async () => false;
+  await h.run('dev-ponytail', 'audit src');
+  assert.equal(h.prompts.length, 0);
+  h.ctx.ui.confirm = async () => true;
+  await h.run('dev-ponytail', 'audit src');
+  assert.match(h.prompts[0], /Audit the whole repo/);
+  assert.equal(await h.tool('read', { path: 'src/valid.txt' }), undefined);
+  assert.equal((await h.tool('read', { path: 'outside.txt' }))?.block, true);
+  assert.equal((await h.tool('read', { path: 'src/alias' }))?.block, true);
+  assert.equal((await h.tool('write', { path: 'src/valid.txt' }))?.block, true);
+  assert.equal((await h.tool('bash', { command: 'true' }))?.block, true);
+});
+
+test('a native Ponytail command or globally visible duplicate Skill blocks managed main-session injection', async t => {
+  const h = await harness(t);
+  await h.configure({});
+  h.hostCommands.push({ name: 'ponytail' });
+  await h.run('review', '检查组件');
+  assert.equal(h.prompts.length, 0);
+  assert.match(h.messages.at(-1).message, /Ponytail 原生扩展/);
+  h.hostCommands.pop();
+  const previous = h.ctx.getSystemPromptOptions;
+  h.ctx.getSystemPromptOptions = () => ({ skills: [...previous().skills, { name: 'ponytail-review', filePath: '/fixture/SKILL.md' }] });
+  await h.run('review', '检查组件');
+  assert.equal(h.prompts.length, 0);
+  assert.match(h.messages.at(-1).message, /Ponytail 原生扩展/);
+});
+
+test('quality gate stops at first failure and records exit status', async t => {
+  const h = await harness(t);
+  await h.configure({
+    gates: { [h.cwd]: [
+      { name: '成功', argv: [process.execPath, '-e', 'process.exit(0)'] },
+      { name: '失败', argv: [process.execPath, '-e', 'process.exit(1)'] },
+      { name: '跳过', argv: [process.execPath, '-e', 'process.exit(0)'] }
+    ] }
+  });
+  await h.run('ship');
+  assert.equal(h.entries.length, 0);
+  await h.run('ship', '--run');
+  assert.deepEqual(h.entries.map(entry => entry.data.ok), [true, false]);
+  assert.match(h.messages.at(-1).message, /后续检查未运行/);
+});
+
+test('Obsidian writes confirmed notes and only reports matching file names', async t => {
+  const h = await harness(t);
+  const vault = join(h.cwd, 'vault');
+  await mkdir(vault);
+  await h.configure({ obsidian: { vault, workspace: h.cwd, project: 'example' } });
+  h.ctx.ui.confirm = async () => false;
+  await h.run('learn', 'save 审查并修正空状态');
+  assert.deepEqual(await readdir(vault), []);
+  h.ctx.ui.confirm = async () => true;
+  await h.run('learn', 'candidate 审查并修正空状态');
+  const folder = join(vault, 'Pi-Dev', 'example');
+  const [name] = await readdir(folder);
+  assert.match(await readFile(join(folder, name), 'utf8'), /待评估/);
+  await h.run('learn', 'search 空状态');
+  assert.equal(h.messages.at(-1).message, name);
+  await h.run('learn', 'save password=synthetic');
+  assert.match(h.messages.at(-1).message, /疑似凭据/);
+  h.ctx.cwd = vault;
+  await h.run('learn', 'search 空状态');
+  assert.match(h.messages.at(-1).message, /工作目录.*不匹配/);
+});
+
+
+test('managed /dev blocks incomplete gates, reworks on failure, then accepts a verified Git commit', async t => {
+  const h = await harness(t);
+  const testGate = { name: 'Regression', argv: [process.execPath, '-e', 'process.exit(1)'] };
+  const securityGate = { name: 'Policy', tier: 'security', argv: [process.execPath, '-e', 'process.exit(0)'] };
+  await h.configure({ gates: { [h.cwd]: [testGate] } });
+  await h.run('dev', '--fast --single 增加支付流程验收');
+  await h.run('dev-advance', '{"scope":"支付变更","criteria":["操作有结果"]}');
+  await h.run('dev-advance', '{"design":"边界保持","rollback":"回滚提交"}');
+  await h.run('dev-advance', '{"steps":["运行验收"]}');
+  await h.run('dev-advance', '{"implementation":"完成修改"}');
+  assert.match(h.messages.at(-1).message, /需要常规门禁和 security 门禁/);
+  await h.configure({ gates: { [h.cwd]: [testGate, securityGate] } });
+  await h.run('dev-advance');
+  assert.match(h.messages.at(-1).message, /development/);
+  await h.run('dev-state', '--audit');
+  assert.match(h.messages.at(-1).message, /"exitCode": 1/);
+  testGate.argv[2] = 'process.exit(0)';
+  await h.configure({ gates: { [h.cwd]: [testGate, securityGate] } });
+  await h.run('dev-advance', '{"implementation":"完成返工"}');
+  assert.match(h.messages.at(-1).message, /review/);
+  await h.run('dev-advance', '{"reviewer":"Second reviewer","evidence":"Checked change and tests","accept":true}');
+  assert.match(h.messages.at(-1).message, /learning/);
+  await h.run('dev-advance', '{"disposition":"defer","note":"等待更多验收点"}');
+  assert.match(h.messages.at(-1).message, /accepted/);
+});
+
+test('manual phase commands cannot downgrade independent review of an automatic task', async t => {
+  const h = await harness(t);
+  await h.configure({ gates: { [h.cwd]: [{ name: 'check', argv: [process.execPath, '-e', 'process.exit(0)'] }] } });
+  await h.run('dev', '--auto Change a widget label');
+  await h.run('dev-advance', '{"scope":"Widget label","criteria":["Label matches requirement"]}');
+  await h.run('dev-advance', '{"design":"Change label","rollback":"Restore label"}');
+  await h.run('dev-advance', '{"steps":["Check existing label"]}');
+  await h.run('dev-advance', '{"implementation":"Label inspected"}');
+  assert.match(h.messages.at(-1).message, /review/);
+  await h.run('dev-advance', '{"reviewer":"Human","evidence":"No independent agent was run","accept":true}');
+  assert.match(h.messages.at(-1).message, /要求当前验证版本/);
+  await h.run('dev-state');
+  assert.match(h.messages.at(-1).message, / · review · /);
+});
+
+test('a flow repeated by three accepted tasks is proposed, evaluated, approved, then retrieved for the next matching task', async t => {
+  const h = await harness(t);
+  const gate = { name: 'Regression', argv: [process.execPath, '-e', "process.exit(Number(require('node:fs').readFileSync('state/fixture-exit','utf8')))"] };
+  const setGate = async code => {
+    await mkdir(join(h.cwd, 'state'), { recursive: true });
+    await writeFile(join(h.cwd, 'state', 'fixture-exit'), String(code));
+    await h.configure({ gates: { [h.cwd]: [gate] } });
+  };
+  async function complete(command, text, { failFirst }) {
+    await setGate(failFirst ? 1 : 0);
+    await h.run(command, '--single ' + text);
+    await h.run('dev-advance', '{"scope":"列表排序","criteria":["顺序稳定"]}');
+    await h.run('dev-advance', '{"design":"沿用比较函数","rollback":"回滚提交"}');
+    await h.run('dev-advance', '{"steps":["修改比较函数","运行回归"]}');
+    await h.run('dev-advance', '{"implementation":"完成修改"}');
+    if (failFirst) {
+      assert.match(h.messages.at(-1).message, /development/);
+      await setGate(0);
+      await h.run('dev-advance', '{"implementation":"完成返工"}');
+    }
+    assert.match(h.messages.at(-1).message, /review/);
+    await h.run('dev-advance', '{"reviewer":"Second reviewer","evidence":"Checked change and tests","accept":true}');
+    await h.run('dev-advance', '{"disposition":"defer","note":"等待更多验收点"}');
+    assert.match(h.messages.at(-1).message, /accepted/);
+    if (failFirst) {
+      await h.run('learn', 'evidence ' + JSON.stringify({
+        gate: 'Regression', rootCause: '比较函数漏处理相等项', fix: '复用稳定的比较函数', conditions: ['列表排序']
+      }));
+      assert.match(h.messages.at(-1).message, /验证版本/);
+    }
+  }
+  await complete('fix', '修正列表排序一', { failFirst: true });
+  await complete('fix', '修正列表排序二', { failFirst: true });
+  await h.run('learn', 'candidates');
+  assert.match(h.messages.at(-1).message, /没有达到三次/);
+  await complete('fix', '修正列表排序三', { failFirst: true });
+  await complete('refactor', '整理排序模块命名', { failFirst: true });
+  await complete('fix', '修正列表排序四', { failFirst: false });
+
+  await h.run('learn', 'candidates');
+  const [, id] = /([a-f0-9]{12}) · candidate · fix · Regression · 来源 3/.exec(h.messages.at(-1).message) ?? [];
+  assert.ok(id, h.messages.at(-1).message);
+  assert.doesNotMatch(h.messages.at(-1).message, /refactor/);
+  await h.run('learn', 'approve ' + id);
+  assert.match(h.messages.at(-1).message, /先评测/);
+  await h.run('learn', 'evaluate ' + id);
+  assert.match(h.messages.at(-1).message, /适用 3 · 反例 2 · 通过/);
+  h.ctx.ui.confirm = async () => false;
+  await h.run('learn', 'approve ' + id);
+  await h.run('learn', 'candidates');
+  assert.match(h.messages.at(-1).message, new RegExp(id + ' · evaluated'));
+  h.ctx.ui.confirm = async () => true;
+  await h.run('learn', 'approve ' + id);
+  assert.match(h.messages.at(-1).message, new RegExp(id + ' · approved'));
+
+  await setGate(0);
+  await h.run('refactor', '--single 整理排序模块注释');
+  await h.run('dev-state', '--audit');
+  assert.doesNotMatch(h.messages.at(-1).message, new RegExp(id));
+  await h.run('dev-abandon');
+  await h.run('fix', '--single 修正列表排序五');
+  assert.match(h.messages.at(-1).message, new RegExp('已批准经验 · ' + id));
+  await h.run('dev-state', '--audit');
+  const audit = JSON.parse(h.messages.at(-1).message);
+  assert.deepEqual(audit.experienceUse.map(item => [item.id, item.status]), [[id, 'retrieved']]);
+  assert.match(audit.experienceUse[0].contentHash, /^[a-f0-9]{64}$/);
+});
+
+test('manual review budget estimates every source and diff batch before loading the SDK', async t => {
+  const h = await harness(t);
+  const git = (...args) => execFileSync('git', args, { cwd: h.cwd, stdio: 'ignore' });
+  await writeFile(join(h.cwd, 'app.txt'), 'original\n');
+  git('add', 'app.txt');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'app baseline');
+  Object.assign(main, { contextWindow: 1000, cost: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } });
+  t.after(() => { delete main.contextWindow; delete main.cost; });
+  const gate = { name: 'Regression', argv: [process.execPath, '-e', 'process.exit(0)'] };
+  await h.configure({ agentBudgetUsd: 0.01, gates: { [h.cwd]: [gate] } });
+  await h.run('dev', '调整组件标签');
+  await h.run('dev-advance', '{"scope":"组件标签","criteria":["标签更新"]}');
+  await h.run('dev-advance', '{"design":"改一处","rollback":"回滚提交"}');
+  await h.run('dev-advance', '{"steps":["修改文件","运行验证"]}');
+  await writeFile(join(h.cwd, 'app.txt'), 'updated\n');
+  git('add', 'app.txt');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'change');
+  await h.run('dev-advance', '{"implementation":"已提交修改"}');
+  assert.match(h.messages.at(-1).message, /review/);
+  await h.run('dev-agent-review', '{"files":["app.txt"]}');
+  assert.match(h.messages.at(-1).message, /保守费用预算不足/);
+});
+
+test('manual main-agent writes to a high-risk path require confirmation and raise task risk', async t => {
+  const h = await harness(t);
+  const gate = { name: 'Regression', argv: [process.execPath, '-e', 'process.exit(0)'] };
+  await h.configure({ gates: { [h.cwd]: [gate] } });
+  await h.run('dev', '调整组件标签');
+  await h.run('dev-advance', '{"scope":"组件标签","criteria":["标签更新"]}');
+  await h.run('dev-advance', '{"design":"改一处","rollback":"回滚提交"}');
+  await h.run('dev-advance', '{"steps":["修改文件","运行验证"]}');
+  await h.run('dev-run');
+  h.ctx.ui.confirm = async () => false;
+  assert.equal((await h.tool('write', { path: 'auth-rules.txt' })).block, true);
+  h.ctx.ui.confirm = async () => true;
+  assert.equal(await h.tool('write', { path: 'auth-rules.txt' }), undefined);
+  await writeFile(join(h.cwd, 'auth-rules.txt'), 'deny guests\n');
+  await h.run('dev-state');
+  assert.match(h.messages.at(-1).message, /高风险/);
+});
+
+async function beginManualDevelopment(h, config = {}) {
+  await h.configure(config);
+  await h.run('dev', '--manual 调整组件标签');
+  await h.run('dev-advance', '{"scope":"组件标签","criteria":["标签更新"]}');
+  await h.run('dev-advance', '{"design":"改一处","rollback":"回滚提交"}');
+  await h.run('dev-advance', '{"steps":["修改文件","运行验证"]}');
+  await h.run('dev-run');
+  assert.equal(h.prompts.length, 1);
+}
+
+const manualState = (h, action = store => store.task) => withProjectState(join(h.cwd, 'state'), h.cwd, action);
+
+test('managed Manual Bash requires separate risk approval and persists only the shell risk signal', async t => {
+  const h = await harness(t);
+  await beginManualDevelopment(h, { allowBashWithConfirmation: true });
+  const input = { command: 'true # fixture-private-command' };
+  const prompts = [];
+  h.ctx.ui.confirm = async title => {
+    prompts.push(title);
+    return title.includes('shell 工具调用');
+  };
+  assert.equal((await h.tool('bash', input))?.block, true);
+  assert.equal(prompts.length, 2);
+  assert.equal((await manualState(h)).risk, false);
+  h.ctx.ui.confirm = async () => true;
+  assert.equal(await h.tool('bash', input), undefined);
+  await h.settle();
+  const task = await manualState(h);
+  assert.equal(task.risk, true);
+  assert.ok(task.riskEvidence.some(({ kind, value, phase }) =>
+    kind === 'tool' && value === 'bash' && phase === 'development'));
+  assert.ok(!JSON.stringify(task).includes('fixture-private-command'));
+});
+
+test('managed Manual Bash blocks when the worker changed or risk cannot be saved', async t => {
+  const h = await harness(t);
+  await beginManualDevelopment(h, { allowBashWithConfirmation: true });
+  h.ctx.ui.confirm = async () => true;
+  await manualState(h, async store => {
+    // Hold the real project lock while the tool tries to persist approval.
+    assert.equal((await h.tool('bash', { command: 'true' }))?.block, true);
+    assert.equal(store.task.risk, false);
+    store.task.worker.token = 'another-worker';
+    await store.save();
+  });
+  assert.equal((await h.tool('bash', { command: 'true' }))?.block, true);
+  assert.equal((await manualState(h)).risk, false);
+});
+
+test('managed Manual write through an in-project alias requires approval for the actual high-risk file', async t => {
+  const h = await harness(t);
+  await writeFile(join(h.cwd, 'auth-rules.txt'), 'fixture');
+  await symlink('auth-rules.txt', join(h.cwd, 'config alias.txt'));
+  await beginManualDevelopment(h);
+  const input = { path: '@config\u00a0alias.txt' };
+  h.ctx.ui.confirm = async () => false;
+  assert.equal((await h.tool('edit', input))?.block, true);
+  assert.equal((await manualState(h)).risk, false);
+  h.ctx.ui.confirm = async (_title, message) => {
+    assert.match(message, /auth-rules\.txt/);
+    return true;
+  };
+  assert.equal(await h.tool('edit', input), undefined);
+  const task = await manualState(h);
+  assert.equal(task.risk, true);
+  assert.ok(task.riskEvidence.some(({ kind, value }) => kind === 'path' && value === 'auth-rules.txt'));
+});
+
+test('managed Manual write checks the resolved parent for new files and blocks unresolved links', async t => {
+  const h = await harness(t);
+  await mkdir(join(h.cwd, 'auth-rules'));
+  await symlink('auth-rules', join(h.cwd, 'config'));
+  await symlink('missing', join(h.cwd, 'broken'));
+  await beginManualDevelopment(h);
+  let prompts = 0;
+  h.ctx.ui.confirm = async () => { prompts++; return false; };
+  assert.equal((await h.tool('write', { path: 'broken/sub/new.txt' }))?.block, true);
+  assert.equal(prompts, 0);
+  assert.equal((await h.tool('write', { path: 'config/sub/new.txt' }))?.block, true);
+  assert.equal(prompts, 1);
+  assert.equal((await manualState(h)).risk, false);
+});
+
+test('managed Manual write blocks when the resolved target changes during confirmation', async t => {
+  const h = await harness(t);
+  await writeFile(join(h.cwd, 'auth-rules.txt'), 'fixture');
+  await writeFile(join(h.cwd, 'security-rules.txt'), 'fixture');
+  const alias = join(h.cwd, 'rules.txt');
+  await symlink('auth-rules.txt', alias);
+  await beginManualDevelopment(h);
+  h.ctx.ui.confirm = async () => {
+    await unlink(alias);
+    await symlink('security-rules.txt', alias);
+    return true;
+  };
+  assert.equal((await h.tool('write', { path: 'rules.txt' }))?.block, true);
+  h.ctx.ui.confirm = async () => false;
+  assert.equal((await h.tool('write', { path: 'rules.txt' }))?.block, true);
+});
+
+test('manual verification scans changed content and demands the security gate', async t => {
+  const h = await harness(t);
+  const git = (...args) => execFileSync('git', args, { cwd: h.cwd, stdio: 'ignore' });
+  const gate = { name: 'Regression', argv: [process.execPath, '-e', 'process.exit(0)'] };
+  await h.configure({ gates: { [h.cwd]: [gate] } });
+  await h.run('dev', '调整组件标签');
+  await h.run('dev-advance', '{"scope":"组件标签","criteria":["标签更新"]}');
+  await h.run('dev-advance', '{"design":"改一处","rollback":"回滚提交"}');
+  await h.run('dev-advance', '{"steps":["修改文件","运行验证"]}');
+  await writeFile(join(h.cwd, 'notes.txt'), 'DROP TABLE accounts;\n');
+  git('add', 'notes.txt');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'change');
+  await h.run('dev-advance', '{"implementation":"已提交修改"}');
+  assert.match(h.messages.at(-1).message, /需要常规门禁和 security 门禁/);
+  await h.run('dev-state');
+  assert.match(h.messages.at(-1).message, /高风险/);
+});
+
+test('managed Manual edit checks the resulting text before a risky change across fragment boundaries', async t => {
+  const h = await harness(t);
+  const path = 'notes.txt';
+  await writeFile(join(h.cwd, path), 'REVIEW TABLE accounts;\n');
+  await beginManualDevelopment(h);
+  h.ctx.ui.confirm = async () => false;
+  const action = { path, edits: [{ oldText: 'REVIEW', newText: 'DROP' }] };
+  assert.equal((await h.tool('edit', action))?.block, true);
+  assert.equal(await readFile(join(h.cwd, path), 'utf8'), 'REVIEW TABLE accounts;\n');
+  h.ctx.ui.confirm = async () => true;
+  assert.equal(await h.tool('edit', action), undefined);
+  assert.ok((await manualState(h)).riskEvidence.some(row => row.value === 'schema-change'));
+});

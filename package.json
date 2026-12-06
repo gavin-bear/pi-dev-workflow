@@ -1,0 +1,14 @@
+{
+  "name": "pi-dev-workflow",
+  "version": "1.7.1",
+  "private": true,
+  "type": "module",
+  "description": "Pi /dev workflow with task, skill and model routing",
+  "keywords": ["pi-package"],
+  "engines": { "node": ">=22.19.0" },
+  "pi": {
+    "extensions": ["./extensions/index.ts"],
+    "skills": ["./skills"]
+  },
+  "scripts": { "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.mjs" }
+}

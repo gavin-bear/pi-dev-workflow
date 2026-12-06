@@ -1,0 +1,16 @@
+# Pi Dev Workflow 1.7.1
+
+安装、用户配置、状态迁移、完整 Skill 清单以及验证方式见 [中文部署手册](INSTALL.md)。
+
+- 新增 [更新日志](CHANGELOG.md)、[已知问题与限制](LIMITATIONS.md)、[验收用例](evaluation/acceptance-cases.md)。
+- [默认配置示例](config/config.example.json)
+- [固定版本 Skill Registry](config/skill-catalog.json)
+- [Obsidian 工程经验模板](obsidian/lesson-template.md)
+
+1.7.1 从实际浏览器操作收据识别重复检查，并保留人工提名入口。候选可作为补充检查运行，也可经明确确认成为当前任务的必要门禁。2.0 验收证据和缺口见 [需求追踪](ACCEPTANCE-2.0.md)。1.6.0 支持在真实项目的锁定 Git 基线上重复运行 Plain Pi 和 Workflow，并对照同一项目门禁。1.5.2 修复任务身份去重、首次通过重算、目标实验差异和候选 Skill 试用边界。1.5.1 加固候选执行收据、用量账本、浏览器与 Herdr 证据。1.5.0 增加隔离评测、待确认模型草稿及候选 Skill 独立试验。保留持久状态机、原生 Model Registry、独立 SDK Agent、Worktree、门禁、风险保护、Skill Registry、Obsidian 与安装回退。`/dev` 默认 Guided，`--auto` 在明确授权范围内自动执行需求到验收，`--manual` 保留逐阶段 JSON。当前自动路由、权限与恢复流程见 [部署手册](INSTALL.md)。
+
+离线测试使用 npm test，无须安装 npm 依赖。
+
+[评测任务](EVALUATION.md) · [技术架构](ARCHITECTURE.md) · [验收报告](VALIDATION.md) · [已知限制](LIMITATIONS.md)
+
+[浏览器验证](BROWSER.md) · [Herdr 观察](HERDR.md) · [当前依赖锁](DEPENDENCIES.md)

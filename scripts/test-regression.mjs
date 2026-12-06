@@ -15,6 +15,7 @@ if (![pi,origin,chrome,output].every(path=>path && isAbsolute(path))) {
 }
 await mkdir(output,{mode:0o700});
 const evidenceDir=join(output,'project-runs');
+const configPath=join(output,'workflow-config.json');
 const transcript=[];
 const exec=promisify(execFile);
 const baseline = '256d7799cd7be04d6ec7aefd0f608c9bc692e855';
@@ -22,7 +23,7 @@ const file = 'packages/e2e/demo-app/index.html', gate = 'Project browser E2E';
 const root = await realpath(await mkdtemp(join(tmpdir(),'pi-dev-regression-rpc-')));
 const cwd = join(root,'repo'), home = join(root,'home'), agent = join(root,'agent');
 const env = {PATH:dirname(process.execPath)+':/usr/bin:/bin',HOME:home,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',
-  PI_CODING_AGENT_DIR:agent,PI_OFFLINE:'1',PI_DEV_WORKFLOW_STATE_DIR:join(root,'state')};
+  PI_CODING_AGENT_DIR:agent,PI_OFFLINE:'1',PI_DEV_WORKFLOW_STATE_DIR:join(root,'state'),PI_DEV_WORKFLOW_CONFIG:configPath};
 const git = (...args)=>execFileSync('git',args,{cwd,env,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const release = fileURLToPath(new URL('../',import.meta.url));
 let child;
@@ -63,8 +64,13 @@ try {
   assert.ok(contract);
   const positive = await commit(fixed,'Name the input');
   const reuse = await commit(fixed.replace('<h1>Todo</h1>','<h1>Todo list</h1>'),'Follow-up project revision');
+  const fixtureConfig={requireAgentReview:true,allowProviders:['fixture'],
+    gates:{[cwd]:[{name:'Project unit check',argv:[process.execPath,'-e',
+      "if (!require('node:fs').readFileSync('packages/e2e/demo-app/index.html','utf8').includes('aria-label=\"Todo item\"')) process.exit(1);"]}]}};
+  await writeFile(configPath,JSON.stringify(fixtureConfig,null,2));
   child = spawn(pi,['--mode','rpc','--no-session','--offline','--approve','--no-extensions','--no-skills','--no-context-files',
-    '-e',join(release,'extensions','index.ts')],{cwd,env,stdio:['pipe','pipe','pipe']});
+    '-e',join(release,'extensions','index.ts'),'-e',join(release,'scripts','fixtures','provider.ts'),'--provider','fixture','--model','reviewer'],
+    {cwd,env,stdio:['pipe','pipe','pipe']});
   const messages = createInterface({input:child.stdout});
   let active, sequence=0, stderr='';
   child.stderr.setEncoding('utf8').on('data',part=>{stderr=(stderr+part).slice(-2000);transcript.push({direction:'stderr',line:part});});
@@ -97,6 +103,11 @@ try {
   const request={file,name:'Todo item',gate,baseline,contract,evidenceDir:await realpath(evidenceDir),chrome};
   const manual=JSON.parse(await ask('/learn regression propose '+JSON.stringify(request),/operator-proposed/));
   assert.equal(manual.origin,'operator-proposed');
+  const same=JSON.parse(await ask('/learn regression propose '+JSON.stringify(request),/operator-proposed/));
+  assert.equal(same.id,manual.id);
+  const changed=JSON.parse(await ask('/learn regression propose '+JSON.stringify({...request,gate:'Another gate'}),/operator-proposed/));
+  assert.notEqual(changed.id,manual.id);
+  await ask('/dev-optimize apply '+changed.id,/当前状态不允许/);
   const [proposal]=JSON.parse(await ask('/learn regression discover '+JSON.stringify({evidenceDir,chrome}),/evidence-derived/));
   assert.equal(proposal.origin,'evidence-derived');
   assert.ok(proposal.sourceAssessment.observations.some(row=>row.kind==='baseline-negative'));
@@ -130,8 +141,25 @@ try {
       explanation==='pass'?/· review ·/:/· development ·/,true,1);
   }
   await formal(/requirements/,'pass');
+  await ask('/dev-agent-review '+JSON.stringify({files:[file]}),/PASS/,true,1);
+  await ask('/dev-advance {"reviewer":"Fixture operator","evidence":"Reviewed the independent report and both gate receipts","accept":true}',/learning/);
+  await ask('/dev-advance {"disposition":"defer","note":"No additional experience required for this fixture"}',/accepted/);
+  const accepted=JSON.parse(await readFile(join(workState,'current.json'),'utf8'));
+  assert.equal(accepted.phase,'accepted');
+  assert.deepEqual(accepted.acceptance.verification.rows.map(row=>row.exitCode),[0,0]);
+  assert.ok(accepted.acceptance.review.results.every(row=>row.verdict==='PASS'));
   await cp(join(workState,'current.json'),join(output,'formal-positive-task.json'));
-  await ask('/dev-abandon',/abandoned/,true,1);
+  const isolated=join(root,'isolated-formal-worktree');
+  git('worktree','add','--detach','-q',isolated,reuse);
+  try {
+    const [command,...argv]=accepted.requiredBrowserGate.argv;
+    const {stdout,stderr}=await exec(command,argv,{cwd:isolated,env,timeout:25000});
+    const observed=JSON.parse(stdout);
+    assert.equal(observed.exitCode,0);
+    await writeFile(join(output,'isolated-formal-gate.json'),JSON.stringify({
+      worktree:isolated,commit:reuse,command,argv,exitCode:0,observation:observed,stderr
+    },null,2));
+  } finally { git('worktree','remove',isolated); }
   const broken = await commit(fixed.replace("e.key === 'Enter'","e.key === 'Escape'"),'Follow-up loses Enter behavior');
   await formal(/requirements/,'fail');
   const failed=JSON.parse(await readFile(join(workState,'current.json'),'utf8'));
@@ -140,6 +168,7 @@ try {
   assert.equal(failed.phase,'development');
   assert.equal(failure.rows.at(-1).exitCode,1);
   assert.ok(failed.requiredBrowserGate);
+  assert.deepEqual(failure.rows.map(row=>row.exitCode),[0,1]);
   await cp(join(workState,'current.json'),join(output,'formal-negative-task.json'));
   await ask('/dev-abandon',/abandoned/,true,1);
   await ask('/ship --regression',/没有执行补充检查/);

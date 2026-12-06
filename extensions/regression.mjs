@@ -36,10 +36,18 @@ export function browserRecipe(input) {
 }
 
 const actionName='enter-adds-listitem';
-const actionSteps=['navigate','locate','fill','enter','assert'];
-const behaviorFailures=['named-textbox-missing','keyboard-result-missing','preexisting-test-item'];
+const actionSteps=['navigate','locate','fill','pre-enter-absent','enter','no-enter-control','assert'];
+const behaviorFailures=['named-textbox-missing','keyboard-result-missing','preexisting-test-item','item-created-before-enter','duplicate-test-item','page-script-error'];
 export const behaviorSource='bundled-browser-behavior';
 export const behaviorImplementation=runnerHash;
+// 1.7.1 receipts can be identified, but their positive assertion did not check pre-Enter state.
+const historicalExecutors=new Set(['0dacb6c2b771318023d16d37a046b796b6fa05361ebd3f539bd86c57a205ec34']);
+
+export function browserCandidateIdentity(project,origin,request) {
+  const recipe=browserRecipe(request);
+  const version=digest([recipeText(recipe),fields.map(key=>request[key])]);
+  return {version,id:'web-'+digest([project,origin,version]).slice(0,12)};
+}
 
 export function selectRegressionSources(rows, request, project) {
   const sources=new Map(), byRevision=new Map(), observations=[], conflicts=[];
@@ -63,7 +71,13 @@ export function selectRegressionSources(rows, request, project) {
       observations.push({runId:row.id,kind:'unverified-evidence'});
       continue;
     }
-    const executed=typeof proof.browserVersion==='string' && proof.errors===0 && proof.blockedRequests===0;
+    if (proof.implementation!==behaviorImplementation) {
+      observations.push({runId:row.id,taskId:row.taskId ?? null,implementation:proof.implementation,
+        kind:historicalExecutors.has(proof.implementation)?'historical-executor-replay-required':'unknown-executor'});
+      continue;
+    }
+    const executed=typeof proof.browserVersion==='string' && proof.blockedRequests===0 &&
+      (proof.errors===0 || proof.outcome==='page-script-error' && proof.scriptErrors>0);
     const passed=executed && gate.exitCode===0 && proof.outcome==='passed' &&
       JSON.stringify(proof.steps)===JSON.stringify(actionSteps);
     const failed=executed && gate.exitCode===1 && behaviorFailures.includes(proof.outcome);
@@ -133,7 +147,7 @@ async function projectRevision(cwd, request, commit) {
   return { html, commit, fileHash:digest(html) };
 }
 
-async function installedTree(root) {
+export async function installedTree(root) {
   const digestStream=createHash('sha256');
   const files=(await readdir(root,{recursive:true,withFileTypes:true}))
     .filter(entry=>!entry.isDirectory()).map(entry=>join(entry.parentPath,entry.name).slice(root.length+1)).sort();
@@ -147,17 +161,9 @@ async function installedTree(root) {
   return digestStream.digest('hex');
 }
 
-async function browserIdentity(chrome) {
+export async function chromeIdentity(chrome) {
   if (await realpath(chrome) !== chrome || !(await stat(chrome)).isFile()) throw new Error('使用浏览器可执行文件的真实绝对路径');
   await access(chrome, constants.X_OK);
-  const lock = JSON.parse(await readFile(lockFile,'utf8'));
-  const requireTest = createRequire(browserRequire.resolve('@playwright/test/package.json'));
-  const requirePlaywright = createRequire(requireTest.resolve('playwright/package.json'));
-  const version = requirePlaywright('playwright-core/package.json').version;
-  if (version !== lock.packages['node_modules/@playwright/test/node_modules/playwright-core'].version || version !== '1.65.2') {
-    throw new Error('安装锁定的 Playwright 依赖');
-  }
-  if (digest(await readFile(new URL(import.meta.url),'utf8')) !== runnerHash) throw new Error('回归执行器已变化，请重启 Pi');
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(chrome)) hash.update(chunk);
   const name=basename(chrome)+' Framework';
@@ -167,11 +173,22 @@ async function browserIdentity(chrome) {
     throw error;
   });
   const native=framework && await stat(framework,{bigint:true});
-  return {chrome, executableHash:hash.digest('hex'), playwright:version,
-    ...(native?{framework:{path:framework,identity:digest([native.dev,native.ino,native.size,native.mtimeNs,native.ctimeNs].map(String))}}:{}),
-    coreEntry:requirePlaywright.resolve('playwright-core'),
+  return {chrome,executableHash:hash.digest('hex'),
+    ...(native?{framework:{path:framework,identity:digest([native.dev,native.ino,native.size,native.mtimeNs,native.ctimeNs].map(String))}}:{})};
+}
+
+export async function browserIdentity(chrome) {
+  const lock = JSON.parse(await readFile(lockFile,'utf8'));
+  const requireTest = createRequire(browserRequire.resolve('@playwright/test/package.json'));
+  const requirePlaywright = createRequire(requireTest.resolve('playwright/package.json'));
+  const version = requirePlaywright('playwright-core/package.json').version;
+  if (version !== lock.packages['node_modules/@playwright/test/node_modules/playwright-core'].version || version !== '1.65.2') {
+    throw new Error('安装锁定的 Playwright 依赖');
+  }
+  if (digest(await readFile(new URL(import.meta.url),'utf8')) !== runnerHash) throw new Error('回归执行器已变化，请重启 Pi');
+  return {...await chromeIdentity(chrome),playwright:version,coreEntry:requirePlaywright.resolve('playwright-core'),
     installedCoreHash:await installedTree(dirname(requirePlaywright.resolve('playwright-core/package.json'))),
-    lockHash:digest(lock), runnerHash};
+    lockHash:digest(lock),runnerHash};
 }
 
 async function browserTest(recipe, html, runtime, artifacts) {
@@ -182,61 +199,91 @@ async function browserTest(recipe, html, runtime, artifacts) {
   const home = await mkdtemp(join(tmpdir(),'pi-dev-regression-'));
   const start = Date.now();
   const steps=[];
-  let browser, version = null, outcome = 'environment', errors = 0, blockedRequests = 0;
+  let browser, version = null, outcome = 'environment', errors = 0, blockedRequests = 0, scriptErrors = 0;
   try {
     browser = await chromium.launch({ executablePath:runtime.chrome, headless:true, chromiumSandbox:true, timeout:12000,
       env:{HOME:home, TMPDIR:home, PATH:'/usr/bin:/bin'}, args:['--force-webrtc-ip-handling-policy=disable_non_proxied_udp'] });
     version = browser.version();
-    const context = await browser.newContext({ serviceWorkers:'block', acceptDownloads:false });
-    if (artifacts) await context.tracing.start({screenshots:true,snapshots:true});
     const url = 'http://127.0.0.1/';
-    // Serve only the selected Git blob inside this browser context. No project server or project code is started by Node.
-    let served = false;
-    await context.route('**/*', async route => {
-      if (!served && route.request().url()===url && route.request().method()==='GET') {
-        served = true;
-        return route.fulfill({contentType:'text/html; charset=utf-8',body:html,headers:{
-          'content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"
-        }});
-      }
-      blockedRequests++;
-      await route.abort();
+    async function preparePage(tracing=false) {
+      const context=await browser.newContext({serviceWorkers:'block',acceptDownloads:false});
+      if (tracing) await context.tracing.start({screenshots:true,snapshots:true});
+      // Each isolated context serves only its initial GET for the exact Git blob.
+      let served=false;
+      await context.route('**/*', async route=>{
+        if (!served && route.request().url()===url && route.request().method()==='GET') {
+          served=true;
+          return route.fulfill({contentType:'text/html; charset=utf-8',body:html,headers:{
+            'content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+          }});
+        }
+        blockedRequests++;
+        await route.abort();
+      });
+      const page=await context.newPage();
+      page.on('pageerror',()=>{errors++;scriptErrors++;});
+      page.on('console',message=>{if(message.type()==='error')errors++;});
+      page.on('websocket',()=>errors++);
+      const response=await page.goto(url,{timeout:5000});
+      const input=page.getByRole('textbox',{name:recipe.assertion.textbox,exact:true});
+      const items=page.getByRole('listitem');
+      const exactText=page.getByText(recipe.assertion.value,{exact:true});
+      return {context,page,response,input,item:items.and(exactText).or(items.filter({has:exactText}))};
+    }
+    const {context,page,response,input,item}=await preparePage(!!artifacts);
+    const waitFor = (locator,state,timeout)=>locator.waitFor({state,timeout}).then(()=>true,error=>{
+      if (error.name!=='TimeoutError') throw error;
+      return false;
     });
-    const page = await context.newPage();
-    page.on('pageerror',()=>errors++);
-    page.on('console',message=>{if(message.type()==='error')errors++;});
-    page.on('websocket',()=>errors++);
-    const response = await page.goto(url,{timeout:5000});
     if (response?.ok()) {
       steps.push('navigate');
-      const input = page.getByRole('textbox',{name:recipe.assertion.textbox,exact:true});
-      const items = page.getByRole('listitem');
-      const exactText = page.getByText(recipe.assertion.value,{exact:true});
-      const item = items.and(exactText).or(items.filter({has:exactText}));
       if (await input.count() !== 1 || !await input.isVisible()) outcome = 'named-textbox-missing';
       else if (await item.count() !== 0) outcome = 'preexisting-test-item';
       else {
+        const control=await preparePage();
+        if (!control.response?.ok() || await control.input.count()!==1 || await control.item.count()!==0) {
+          throw new Error('No equivalent control page');
+        }
         steps.push('locate');
-        await input.fill(recipe.assertion.value,{timeout:2000});
+        await Promise.all([input.fill(recipe.assertion.value,{timeout:2000}),control.input.fill(recipe.assertion.value,{timeout:2000})]);
         steps.push('fill');
-        await input.press('Enter',{timeout:2000});
-        steps.push('enter');
-        try { await item.waitFor({state:'visible',timeout:1500}); steps.push('assert'); outcome = 'passed'; }
-        catch (error) { if (error.name !== 'TimeoutError') throw error; outcome = 'keyboard-result-missing'; }
+        if (await item.count()!==0 || await control.item.count()!==0) outcome='item-created-before-enter';
+        else {
+          steps.push('pre-enter-absent');
+          const watchdog=1500;
+          const treatment=async ()=>{
+            await input.press('Enter',{timeout:2000});
+            steps.push('enter');
+            const deadline=Date.now()+watchdog;
+            const visible=await waitFor(item.first(),'visible',watchdog);
+            const duplicate=visible && await waitFor(item.nth(1),'attached',Math.max(1,deadline-Date.now()));
+            return {visible,duplicate};
+          };
+          const [noEnter,{visible,duplicate}]=await Promise.all([
+            waitFor(control.item.first(),'attached',watchdog+500),treatment()
+          ]);
+          if (noEnter || await control.item.count()!==0) outcome='item-created-before-enter';
+          else {
+            steps.push('no-enter-control');
+            outcome=!visible?'keyboard-result-missing':duplicate || await item.count()!==1?'duplicate-test-item':'passed';
+            if (outcome==='passed') steps.push('assert');
+          }
+        }
       }
     }
     if (artifacts) {
       await page.screenshot({path:join(artifacts,'page.png'),timeout:3000});
       await context.tracing.stop({path:join(artifacts,'trace.zip')});
     }
-    if (errors || blockedRequests) outcome = 'page-error-or-blocked-request';
+    if (blockedRequests || errors && !scriptErrors) outcome='page-error-or-blocked-request';
+    else if (scriptErrors) outcome='page-script-error';
   } catch {
     outcome = 'environment';
   } finally {
     try { await browser?.close(); }
     finally { await rm(home,{recursive:true,force:true}); }
   }
-  return {outcome,steps,browserVersion:version, errors, blockedRequests, elapsedMs:Date.now()-start};
+  return {outcome,steps,browserVersion:version, errors, scriptErrors, blockedRequests, elapsedMs:Date.now()-start};
 }
 
 async function state(directory,{create=true} = {}) {
@@ -261,7 +308,8 @@ async function candidateInputs(folder,entry) {
   if (!entry.origin) throw new Error('旧候选缺少浏览器行为证据，请重新提名');
   const recipe=browserRecipe(entry.request);
   const actual=await readBoundedFile(folder,entry.id+'.test.json',8192);
-  if (actual!==recipeText(recipe) || digest(actual)!==entry.proposedVersion) throw new Error('候选测试已修改');
+  if (actual!==recipeText(recipe) ||
+      browserCandidateIdentity(entry.project,entry.origin,entry.request).version!==entry.proposedVersion) throw new Error('候选测试已修改');
   const evidence=await sourceEvidence(entry.request,entry.project);
   return {recipe,evidence};
 }
@@ -285,10 +333,10 @@ async function activeInputs(folder,entry) {
 
 export const formalBrowserScript=fileURLToPath(new URL('../scripts/browser-regression-gate.mjs',import.meta.url));
 
-export async function matchingBrowserRegression(directory,cwd,taskText) {
+export async function matchingBrowserRegression(directory,cwd,taskText,required) {
   const {folder,value,save}=await state(directory,{create:false});
   const entry=Object.values(value.entries).find(item=>item.status==='active' && item.project===digest(cwd) &&
-    [item.request.file,item.request.name].some(term=>taskText.toLowerCase().includes(term.toLowerCase())));
+    (required ? item.id===required : [item.request.file,item.request.name].some(term=>taskText.toLowerCase().includes(term.toLowerCase()))));
   if (!entry) return null;
   try {
     const {recipe,evidence}=await activeInputs(folder,entry);
@@ -366,8 +414,9 @@ export async function browserOptimization(directory,cwd,action,{id,request,posit
     const evidence=await sourceEvidence(request,digest(cwd));
     if (origin==='evidence-derived' && evidence.sources.length<3 || evidence.conflicts.length) throw new Error('来源不足或有冲突');
     const sources=evidence.sources;
-    const version = digest(recipeText(recipe));
-    id = 'web-'+digest([cwd,origin,version,request.baseline,request.contract]).slice(0,12);
+    const identity=browserCandidateIdentity(digest(cwd),origin,request);
+    const version=identity.version;
+    id=identity.id;
     if (value.entries[id]) return value.entries[id];
     const entry = { id, targetType:'supplemental-browser-check', currentVersion:'disabled', proposedVersion:version,
       project:digest(cwd), origin, request, sourceEvidence:sources, sourceAssessment:evidence, status:'proposed', history:[],
@@ -426,7 +475,7 @@ export async function browserOptimization(directory,cwd,action,{id,request,posit
     entry.evaluation = { version:entry.proposedVersion, time:now(), runtime,
       positive:{commit:positive,fileHash:pass.fileHash,...first}, negative:{commit:negative,fileHash:fail.fileHash,...second},
       ok:stable && first.outcome==='passed' && !!first.browserVersion && first.browserVersion===second.browserVersion &&
-        ['named-textbox-missing','keyboard-result-missing'].includes(second.outcome),
+        behaviorFailures.includes(second.outcome),
       benefit:'unknown' };
     return transition(entry.evaluation.ok?'evaluated':'stale','independent-browser-evaluation');
   }

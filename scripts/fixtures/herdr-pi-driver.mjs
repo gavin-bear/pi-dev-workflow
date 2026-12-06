@@ -6,7 +6,7 @@ const child=spawn(pi,['--mode','rpc','--no-session','--offline','--approve','--n
   '--no-context-files','-e',index,'-e',fixture,'-e',plugin,'--provider','fixture','--model','reviewer'],
   {env:process.env,stdio:['pipe','pipe','inherit']});
 let step=0;
-const prompts=[description,'/dev-observe','/dev-state --audit'];
+const prompts=[description,'/dev-observe --projects','/dev-state --audit'];
 const notices=[];
 const run=()=>child.stdin.write(JSON.stringify({id:'request-'+step,type:'prompt',message:prompts[step]})+'\n');
 createInterface({input:child.stdout}).on('line',async line=>{
@@ -23,7 +23,7 @@ createInterface({input:child.stdout}).on('line',async line=>{
       const observed=notices.findLast(note=>note.includes('"workflow"'));
       await writeFile(output,JSON.stringify({pid:child.pid,pane:process.env.HERDR_PANE_ID,
         observed:observed?JSON.parse(observed):null,notices},null,2));
-      setTimeout(()=>child.stdin.end(),2500);
+      setTimeout(()=>child.stdin.end(),12000);
     }
   }
 });

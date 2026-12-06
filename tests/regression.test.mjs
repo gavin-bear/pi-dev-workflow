@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectRegressionSources, browserRecipe, discoverRegression } from '../extensions/regression.mjs';
+import { selectRegressionSources, browserRecipe, discoverRegression, behaviorImplementation, browserCandidateIdentity } from '../extensions/regression.mjs';
 
 const sha = character => character.repeat(64);
 const request = {file:'public/index.html',name:'Todo item',gate:'Browser checks',contract:sha('a'),
   baseline:'b'.repeat(40), evidenceDir:'/results', chrome:'/Applications/Chrome'};
-const project=sha('d'), verifier=sha('e');
+const project=sha('d'), verifier=behaviorImplementation;
 const uid = number => '00000000-0000-4000-8000-' + String(number).padStart(12,'0');
 const receipt = number => ({ id:uid(number), taskId:uid(number+10), contract:request.contract, baseline:request.baseline,
   measurement:'project-deterministic-provider', runnerStatus:'completed', integrityIssues:[], status:'accepted',
@@ -18,7 +18,7 @@ test('regression nomination requires independent scoped task receipts and report
   assert.equal(selectRegressionSources(plain,request,project).sources.length,0);
   const observed=(row,outcome='passed',intent='required')=>{
     const gate=row.commonGates[0];
-    const observation={schema:1,source:'bundled-browser-behavior',implementation:verifier,steps:outcome==='passed'?['navigate','locate','fill','enter','assert']:[],
+    const observation={schema:1,source:'bundled-browser-behavior',implementation:verifier,steps:outcome==='passed'?['navigate','locate','fill','pre-enter-absent','enter','no-enter-control','assert']:[],
       file:request.file,locator:{role:'textbox',name:request.name,exact:true},assertion:{action:'enter-adds-listitem',value:'Pi workflow regression item'},
       outcome,browserVersion:'157.0.0.0',fileHash:sha('f'),errors:0,blockedRequests:0};
     return {...row,project,behaviorIntent:intent,experiment:{...row.experiment,runtime:{...row.experiment.runtime,browserVerifier:verifier}},
@@ -26,6 +26,22 @@ test('regression nomination requires independent scoped task receipts and report
   };
   const rows=plain.map(row=>observed(row));
   assert.equal(selectRegressionSources(rows,request,project).sources.length,3);
+  const unknown = structuredClone(rows);
+  for (const row of unknown) {
+    row.experiment.runtime.browserVerifier = row.commonGates[0].browser.implementation = sha('e');
+  }
+  const untrusted = selectRegressionSources(unknown,request,project);
+  assert.equal(untrusted.sources.length,0);
+  assert.ok(untrusted.observations.every(row=>row.kind==='unknown-executor'));
+  const legacy=structuredClone(rows);
+  for (const row of legacy) {
+    row.experiment.runtime.browserVerifier = row.commonGates[0].browser.implementation =
+      '0dacb6c2b771318023d16d37a046b796b6fa05361ebd3f539bd86c57a205ec34';
+    row.commonGates[0].browser.steps=['navigate','locate','fill','enter','assert'];
+  }
+  const historical=selectRegressionSources(legacy,request,project);
+  assert.equal(historical.sources.length,0);
+  assert.ok(historical.observations.every(row=>row.kind==='historical-executor-replay-required'));
   assert.equal(selectRegressionSources(rows,request,sha('0')).sources.length,0);
   const replay = observed({...receipt(3),taskId:rows[0].taskId});
   assert.equal(selectRegressionSources([rows[0],rows[1],replay],request,project).sources.length,2);
@@ -63,4 +79,15 @@ test('the generated browser recipe has a narrow literal input and a fixed intera
   }
   assert.throws(() => browserRecipe({...request,name:'token=unsafe'}));
   assert.throws(() => browserRecipe({...request,command:'sh'}));
+});
+
+
+test('browser candidate identity covers gate, receipt migration and browser path', () => {
+  const identity = browserCandidateIdentity('/project','operator-proposed',request);
+  assert.deepEqual(browserCandidateIdentity('/project','operator-proposed',Object.fromEntries(Object.entries(request).reverse())),identity);
+  for (const change of [{gate:'Other gate'},{evidenceDir:'/moved'},{chrome:'/Other/Chrome'}]) {
+    const updated=browserCandidateIdentity('/project','operator-proposed',{...request,...change});
+    assert.notEqual(updated.id,identity.id);
+    assert.notEqual(updated.version,identity.version);
+  }
 });

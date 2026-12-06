@@ -1,4 +1,4 @@
-import { herdrHealth, workflowObservation } from './observer.mjs';
+import { herdrHealth, observeProject, workflowObservation } from './observer.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { chooseModel, effectiveThinking, roleThinking, eligible, isWithin, modelKey, noteBasename, parseArgs, proposedRisk, raiseRisk, resolveSafeTarget, riskSignals, riskyPath, roles, route, safeNote, safeTarget, validProjectFile, validateConfig } from './core.mjs';
+import { allowsSpecialty, browserContract, isBrowserGate, projectCapabilities, projectInventory, chooseModel, effectiveThinking, roleThinking, eligible, isWithin, modelKey, noteBasename, parseArgs, proposedRisk, raiseRisk, resolveSafeTarget, riskSignals, riskyPath, roles, route, safeNote, safeTarget, validProjectFile, validateConfig } from './core.mjs';
 
 import { overlapsPolicy, rolePolicy } from './engineering-policy.mjs';
 import { diffPages, runChild, runReviewer, suspectedSecret } from './reviewer.mjs';
@@ -15,7 +15,7 @@ import { deriveCandidate, knowledgeApproval, knowledgeIndex, relevantKnowledge, 
 import { activeArtifacts, applicableExperiences, decideExperience, evaluateArtifactExecution, experienceDrafts, learningInference, listExperiences, materializeCandidates, readHistory, repairEvidence, skillOptimization, skillOptimizations, transitionArtifact } from './experience.mjs';
 import { bundledPonytail, hasExecutable, installedSkills, loadPhaseSkills, managedRegistry, manageSkill, readCatalog, resolveRegistry } from './skill-registry.mjs';
 import { swarmRun, validateJobs } from './swarm.mjs';
-import { abandon, advance, atomicJson, concludeVerification, confirmedBlock, createTask, currentReviewPassed, gateRequirements, gateSignature, phaseContract, projectDirectory, recordReview, rework, sameRevision, terminal, withProjectState } from './engine.mjs';
+import { abandon, acceptanceRecord, advance, atomicJson, concludeVerification, confirmedBlock, createTask, currentReviewPassed, gateRequirements, gateSignature, phaseContract, projectDirectory, recordReview, rework, sameRevision, terminal, withProjectState } from './engine.mjs';
 import { captureRevision, changedText, digest, readBoundedFile } from './revision.mjs';
 import { callMetrics, compareEvaluations, evaluationRuns, modelStats, taskMetrics } from './evaluation.mjs';
 import { suites } from '../evaluation/scenarios.mjs';
@@ -180,7 +180,8 @@ async function executeGates(cwd, gates, notify, record, { signal, beforeGate } =
       diagnostic = gateDiagnostic(error, files.filter(path => !/^(?:\.|.*(?:auth|secret|credential))/i.test(path)), cwd);
     }
     const ok = failure === null;
-    const row = { kind: 'gate', name: gate.name, argv: gate.argv, ok, exitCode, failure, diagnostic, ms: Date.now() - start };
+    const row = { kind: 'gate', name: gate.name, argv: gate.argv, ...(gate.tier?{tier:gate.tier}:{}),
+      ...(gate.capability?{capability:gate.capability}:{}),ok, exitCode, failure, diagnostic, ms: Date.now() - start };
     results.push(row);
     await record(row);
     notify(`${gate.name} · ${ok ? '通过' : '失败'} · ${exitCode ?? failure} · ${row.ms} ms`, ok ? 'info' : 'error');
@@ -216,7 +217,9 @@ async function gitVersion(cwd, clean = false) {
 
 function gatesFor(config, cwd, task = undefined) {
   const configured = Object.hasOwn(config.gates ?? {}, cwd) ? config.gates[cwd] : [];
-  return task?.requiredBrowserGate ? [...configured,task.requiredBrowserGate] : configured;
+  const result = task?.requiredBrowserGate ? [...configured,task.requiredBrowserGate] : configured;
+  if (task) browserContract(projectCapabilities(task.options,config,cwd,[],task),task,result);
+  return result;
 }
 
 function jsonEvidence(args) {
@@ -449,14 +452,16 @@ export default function devWorkflow(pi) {
     const pool = await candidates(ctx, config);
     const cwd = await realpath(ctx.cwd);
     const phase = plan.kind === 'review' ? 'review' : 'development';
+    const capabilities=projectCapabilities(options,config,cwd,await projectInventory(cwd),plan);
     const policy = rolePolicy(config, plan.main, phase, plan.kind);
     const extraPonytail = (ctx.getSystemPromptOptions().skills ?? []).some(skill => /^ponytail(?:-|$)/.test(skill.name));
     if ((nativePonytail() || extraPonytail) && !options.dry) throw new Error('检测到 Ponytail 原生扩展。请停用其扩展及 Skill 的自动加载，再运行受管主会话');
     const auditScope = options.auditScope && await resolveSafeTarget(cwd, options.auditScope, false);
     if (options.auditScope && !auditScope) throw new Error('审计范围须为真实项目内的安全路径');
-    const pinned = await registrySelection(config, cwd, plan.kind, phase);
+    const pinned = await registrySelection(config, cwd, plan.kind, phase, capabilities);
     pinned.approved = pinned.approved.filter(skill => !overlapsPolicy(skill, policy));
-    const names = plan.skills.filter(name => !overlapsPolicy({ name }, policy));
+    const names = [...new Set(plan.skills.map(name=>name==='dev-ui' && !allowsSpecialty(name,capabilities,{phase})?'dev-feature':name))]
+      .filter(name => allowsSpecialty(name,capabilities,{phase}) && !overlapsPolicy({ name }, policy));
     const selected = await selectSkills(ctx, [...new Set([...names, ...pinned.approved.map(skill => skill.name)])], pinned.approved);
     if (phase === 'review' && policy.level !== 'off' && !reference) {
       const matched = await loadPhaseSkills(plan.kind, phase, { approved: [], omitted: [] }, policy);
@@ -476,7 +481,7 @@ export default function devWorkflow(pi) {
     notify(ctx, menu.join('\n'));
     if (options.dry) return;
     if (!allowedProject(ctx)) throw new Error('请先核对并信任项目，再运行工作流');
-    const unavailable = plan.skills.some(name =>
+    const unavailable = names.some(name =>
       selected.missing.includes(name) && builtinNames.has(name));
     if (unavailable) throw new Error('内置 Skill 不可用，请检查安装和重名');
     if (!main) throw new Error('没有符合当前认证、模型范围与 Provider 策略的主模型');
@@ -542,13 +547,21 @@ ${JSON.stringify({
   }
 
   const userSkillScope = 'pi-dev-workflow:user-skills';
-  async function registrySelection(config, cwd, kind, phase) {
+  async function registrySelection(config, cwd, kind, phase, capabilities, files) {
     const bindings = Object.hasOwn(config.skillBindings ?? {}, cwd) ? config.skillBindings[cwd] : [];
     const catalog = await readCatalog();
+    if (capabilities) {
+      for (const [id,entry] of Object.entries(catalog.skills)) {
+        if (!allowsSpecialty(id,capabilities,{files,phase})) delete catalog.skills[id];
+        else if (['modern-web','ui-ux','impeccable'].includes(id) && !entry.kinds.includes(kind)) {
+          catalog.skills[id]={...entry,kinds:[...entry.kinds,kind]};
+        }
+      }
+    }
     const results = await Promise.all([
       managedRegistry(catalog,projectDirectory(stateRoot(),cwd),kind,phase),
       managedRegistry(catalog,projectDirectory(stateRoot(),userSkillScope),kind,phase,config.userSkills?.[cwd] ?? []),
-      resolveRegistry(catalog, bindings, kind, phase, { git: readGit })
+      resolveRegistry(catalog, bindings.filter(row=>!capabilities || Object.hasOwn(catalog.skills,row.id)), kind, phase, { git: readGit })
     ]);
     return { approved:results.flatMap(row=>row.approved), omitted:results.flatMap(row=>row.omitted) };
   }
@@ -808,8 +821,22 @@ ${JSON.stringify({
       await projectState(ctx, async (store, cwd) => {
         const task = requireTask(store);
         await ensureNoWorker(store);
+        let gates;
+        try { gates=gatesFor(config,cwd,task); }
+        catch (error) {
+          task.automation ??= {};
+          Object.assign(task.automation,{paused:true,reason:'browser-contract-conflict',detail:error.message});
+          await store.save();
+          notify(ctx,error.message,'warning');
+          return;
+        }
+        const capabilities=projectCapabilities(task.options,config,cwd,
+          [...await projectInventory(cwd),...(await readGit(cwd,['ls-files','-z'])).split('\0')],task);
+        task.projectProfile=capabilities.profile;
+        task.automation ??= {};
+        task.automation.observerPid=process.pid;
         const io = await createAutopilotIO({
-          task, cwd, config, gates: gatesFor(config, cwd, task), Agent, ctx, worktreeRoot: dirname(store.path),
+          task, cwd, config, gates, Agent, ctx, capabilities, worktreeRoot: dirname(store.path),
           refreshKnowledge: async () => relevantKnowledge(
             await notesDirectory(config,cwd,false).catch(()=>undefined),
             await knowledgeIndex(dirname(store.path)), task.options.taskText
@@ -828,23 +855,30 @@ ${JSON.stringify({
           },
           phaseStarted: phase => ctx.ui.setStatus('pi-dev-workflow',
             task.options.runMode+' · '+phase+' · '+(task.risk?'高风险':'常规')+' · 第 '+task.automation.attempts[phase]+' 次'),
-          progress: ({phase,role,model,thinking,remainingCalls,gate})=>ctx.ui.setStatus('pi-dev-workflow',
-            gate ? phase+' · 门禁 '+gate : phase+' · '+role+' · '+model+' · Thinking '+thinking+' · 剩余请求 '+remainingCalls),
+          progress: ({phase,role,model,thinking,remainingCalls,gate})=>{
+            task.automation.currentGate=gate;
+            ctx.ui.setStatus('pi-dev-workflow',gate ? phase+' · 门禁 '+gate :
+              phase+' · '+role+' · '+model+' · Thinking '+thinking+' · 剩余请求 '+remainingCalls);
+          },
           status: current => {
             ctx.ui.setStatus('pi-dev-workflow', `${current.options.runMode} · ${current.phase} · ${current.risk ? '高风险' : '常规'} · 已记录 Provider 请求 ${callMetrics(current.modelCalls).ledger?.observedRequests ?? 'unknown'}`);
             notify(ctx, describeTask(current));
           },
-          loadSkills: async (phase, policy) => {
-            const registry = await registrySelection(config, cwd, task.kind, phase);
+          loadSkills: async (phase, policy, files, executionRole) => {
+            const registry = await registrySelection(config, cwd, task.kind, phase, capabilities, files);
             if (phase === 'development' && !task.risk) registry.approved.unshift(
               ...await activeArtifacts(dirname(store.path),task.experience ?? [],gatesFor(config,cwd,task),task.kind,task.options.skillTrial).catch(()=>{
                 notify(ctx,'候选 Skill 无法核验，本阶段停用候选','warning');
                 return [];
               }));
-            registry.approved = registry.approved.filter(skill => !task.risk || policy.role !== 'security-reviewer');
-            const selected = await loadPhaseSkills(task.kind, phase, registry, policy);
+            registry.approved = registry.approved.filter(skill =>
+              (!task.risk || policy.role !== 'security-reviewer') && allowsSpecialty(skill.id,capabilities,{files,phase}) &&
+              allowsSpecialty(skill.name,capabilities,{files,phase}));
+            const kind = allowsSpecialty('dev-ui',capabilities,{files,phase}) && task.kind!=='fix' ? 'ui' :
+              task.kind==='ui' ? 'feature' : task.kind;
+            const selected = await loadPhaseSkills(kind, phase, registry, policy);
             task.skillSelection ??= [];
-            task.skillSelection.push({ phase, role: policy.role, ponytail: policy.level, time: new Date().toISOString(),
+            task.skillSelection.push({phase,role:executionRole ?? policy.role,policyRole:policy.role,ponytail:policy.level, time: new Date().toISOString(),
               loaded: selected.loaded.map(({ id, version, contentHash, path, reason }) => ({ id, version, contentHash, path, reason, status: 'loaded' })),
               omitted: selected.omitted });
             await store.save();
@@ -882,6 +916,11 @@ ${JSON.stringify({
     const pool = await candidates(ctx, config);
     const mode = options.runMode ?? config.defaultRunMode ?? 'guided';
     const cwd = await realpath(ctx.cwd);
+    const capabilities=projectCapabilities(options,config,cwd,await projectInventory(cwd),plan);
+    const browserConfigured=config.projects?.[cwd]?.browser;
+    const configuredGates=gatesFor(config,cwd);
+    let contractConflict=null;
+    try { browserContract(capabilities,{options},configuredGates); } catch(error) { contractConflict=error.message; }
     const model = chooseModel(pool, ctx.model, config, { ...options, kind: plan.kind, role: plan.main, scopedModels: ctx.scopedModels,
       estimatedTokens: { input: 32000, output: 2048 } });
     const roles = mode === 'manual' ? [plan.main, ...plan.delegates] :
@@ -897,9 +936,24 @@ ${JSON.stringify({
     const userInstalled = await installedSkills(projectDirectory(stateRoot(),userSkillScope));
     const staticBindings = [...new Set([...(config.skillBindings?.[cwd] ?? []).map(b=>b.id),
       ...Object.keys(installed).filter(id=>installed[id].active),
-      ...(config.userSkills?.[cwd] ?? []).filter(id=>userInstalled[id]?.active)])].filter(id=>catalog.skills[id]?.kinds.includes(plan.kind));
+      ...(config.userSkills?.[cwd] ?? []).filter(id=>userInstalled[id]?.active)])].filter(id=>allowsSpecialty(id,capabilities) && (catalog.skills[id]?.kinds.includes(plan.kind) ||
+        capabilities.ui && ['modern-web','ui-ux','impeccable'].includes(id)));
+    const previewSkills=plan.skills.map(name=>name==='dev-ui' && !allowsSpecialty(name,capabilities)?'dev-feature':name)
+      .filter(name=>allowsSpecialty(name,capabilities));
+    const explorationCandidate=capabilities.browser.eligible && !!browserConfigured && mode!=='manual';
     notify(ctx, JSON.stringify({
-      skillCandidates: [...new Set([...plan.skills,...staticBindings])], bindingStatus:'固定来源与互斥组在阶段执行前校验',
+      projectProfile:capabilities.profile,profileSource:capabilities.profileSource,taskType:plan.kind,
+      optionalTools:{
+        playwrightCli:{...capabilities.browser,candidate:explorationCandidate,
+          reason:!capabilities.browser.eligible?capabilities.browser.reason:!browserConfigured?'no-approved-page-scope':
+            mode==='manual'?'sdk-modes-only':'requires-task-approval',
+          dependencies:capabilities.browser.eligible?['Playwright CLI 0.1.25 from optional browser lock','Chrome / Chromium','approved page scope']:[]},
+        agentBrowser:{candidate:false,reason:'manual-alternative'},
+        playwrightTest:{candidate:!!options.requiredBrowser || configuredGates.some(isBrowserGate),reason:'formal-gates-only'},
+        herdr:{...capabilities.herdr,candidate:false,reason:capabilities.herdr.eligible?'optional-read-only-on-dev-observe':capabilities.herdr.reason}
+      },
+      contractConflict,
+      skillCandidates: [...new Set([...previewSkills,...staticBindings,...(explorationCandidate?['playwright-cli']:[])])], bindingStatus:'固定来源与互斥组在阶段执行前校验',
       roleCandidates, candidateRoles:roles, dependencies:'待规划阶段读取项目文件并检查工作项',
       mode, workflow: plan.kind, risk: plan.risk ? 'high' : 'normal', advisor: 'Advisor:' + plan.team,
       stages: ['context', 'requirements', 'design', 'planning', 'development', 'verification', 'review', 'learning'],
@@ -907,7 +961,7 @@ ${JSON.stringify({
       execution: mode !== 'manual' && config.allowSwarm && !options.single && !['eco','fast'].includes(options.mode) ? 'pending-plan (single/chain/swarm)' : plan.execution, briefing: mode !== 'manual' && plan.lightweight ? 'combined' : 'full',
       scheduling: '实际实施默认 Single。Swarm 需要已批准且文件所有权互斥的任务规划。', model: modelKey(model),
       ponytail: { enabled: config.ponytail?.enabled !== false, review: rolePolicy(config, 'reviewer', 'review', plan.kind).level },
-      thinking: model?.reasoning ? options.thinking ?? 'medium' : 'off', skills: plan.skills,
+      thinking: model?.reasoning ? options.thinking ?? 'medium' : 'off', skills: previewSkills,
       budget: { maxUsd:config.autopilot?.budgetUsd ?? config.agentBudgetUsd ?? null, maxToolCalls:config.autopilot?.maxToolCalls ?? 160, estimate: 'unknown until source context and actual usage', maxModelCalls: config.autopilot?.maxModelCalls ?? 32 },
       permissions: config.autopilot?.scopes?.[cwd] ?? '待授权的项目文件范围；无 Bash、网络或状态文件工具',
       approvals: ['文件及 Provider 与门禁', ...(config.allowSwarm && !options.single ? ['工作项、写入范围、模型与快进集成','隔离集成门禁','主工作区正式门禁'] : []), ...(mode === 'guided' ? ['需求', '实施计划'] : []), ...(plan.risk ? ['高风险实施', '安全审查'] : [])],
@@ -930,20 +984,31 @@ ${JSON.stringify({
     }
     const created = await projectState(ctx, async (store, cwd) => {
       if (store.task && !terminal(store.task.phase)) throw new Error('当前工作区已有任务。用 /dev-resume 继续');
+      const inventory=await projectInventory(cwd);
+      const capabilities=projectCapabilities(options,config,cwd,inventory,plan);
+      const configuredGates=gatesFor(config,cwd);
+      browserContract(capabilities,{options},configuredGates);
       if (options.skillTrial && (plan.risk || !['auto','guided'].includes(options.runMode))) {
         throw new Error('候选 Skill 试验只支持常规风险的 Auto 或 Guided');
       }
       if (options.skillTrial && !await confirm(ctx,'本任务使用指定候选 Skill 试验？',JSON.stringify(options.skillTrial))) return;
       const task = createTask(options, plan, await gitVersion(cwd));
+      task.projectProfile=capabilities.profile;
+      const required=configuredGates.filter(isBrowserGate);
+      if (required.length) {
+        task.requiredProjectBrowserGates=required;
+        task.requireAgentReview=true;
+      }
       const {matchingBrowserRegression}=await import('./regression.mjs');
-      const browser=await matchingBrowserRegression(dirname(store.path),cwd,options.taskText).catch(()=>{
+      const browser=capabilities.browser.eligible ? await matchingBrowserRegression(dirname(store.path),cwd,options.taskText,options.requiredBrowser).catch(()=>{
         notify(ctx,'浏览器候选状态不可读，本任务无候选提示','warning');
         return null;
-      });
+      }) : null;
       if (options.requiredBrowser) {
         if (browser?.id!==options.requiredBrowser) throw new Error('指定候选尚未批准、已失效或与当前任务不匹配');
         if (!await confirm(ctx,'将该浏览器候选列为本任务必要门禁？',JSON.stringify(browser))) return;
         task.requiredBrowserGate=browser.gate;
+        task.requireAgentReview=true;
       }
       if (options.skillTrial) {
         const launcher=await realpath(process.argv[1] ?? process.execPath).catch(()=>null);
@@ -996,13 +1061,13 @@ ${JSON.stringify({
           taskId:task.id,request:task.options.taskText,mode:task.options.runMode,risk:task.risk,phase:task.phase,
           delivered:task.phase==='accepted' ? task.outputs.development : null,baseline:task.baseline,
           version:task.acceptance?.commit,diffHash:task.acceptance?.diffHash,
-          metrics:taskMetrics(task),skills:task.skillSelection,models:task.modelCalls,
+          projectProfile:task.projectProfile,metrics:taskMetrics(task),skills:task.skillSelection,models:task.modelCalls,specialtyTools:task.specialtyTools,
           verification:task.acceptance?.verification ?? task.runs?.at(-1),review:task.acceptance?.review,
           learning:task.learningCandidate,limitations:task.automation?.detail
         },null,2));
         if (args === '--audit') notify(ctx, JSON.stringify({
           execution: task.execution, developmentRuns:task.developmentRuns, reassessment:task.reassessment, revisedPlan:task.replan, planningReads: task.planningReads, revision: task.verified, riskEvidence: task.riskEvidence, runs: task.runs, agentReviews: task.agentReviews, swarmRuns: task.swarmRuns,
-          automation: task.automation, observation:workflowObservation(task), metrics:taskMetrics(task), budget: task.budget, manualReviewBudget: task.manualReviewBudget, modelCalls: task.modelCalls, authorization:task.authorization, authorizationHistory:task.authorizationHistory, experienceDrafts:task.experienceDrafts, repairEvidence: task.repairEvidence, skillUse: task.skillUse?.map(row => row.status === 'used' ? { ...row, status: 'legacy-unverified' } : row),
+          automation: task.automation, projectProfile:task.projectProfile, specialtyTools:task.specialtyTools, observation:workflowObservation(task), metrics:taskMetrics(task), budget: task.budget, manualReviewBudget: task.manualReviewBudget, modelCalls: task.modelCalls, authorization:task.authorization, authorizationHistory:task.authorizationHistory, experienceDrafts:task.experienceDrafts, repairEvidence: task.repairEvidence, skillUse: task.skillUse?.map(row => row.status === 'used' ? { ...row, status: 'legacy-unverified' } : row),
           skillEvidence: { registered: 'config/skill-catalog.json', installed: 'pinned binding or bundled source',
             loaded: 'validated text available', injected: 'submitted in an SDK Provider request',
             executed: 'requires separate observed execution', verified: 'requires result linked to attributable execution' },
@@ -1069,7 +1134,8 @@ ${JSON.stringify({
     const commit = await gitVersion(cwd, true);
     const revision = await captureRevision(cwd, task.baseline);
     raiseRisk(task, riskSignals(revision.files, changedText(revision)), 'verification');
-    task.requireAgentReview ||= config.requireAgentReview === true || ['auto', 'guided'].includes(task.options.runMode);
+    task.requireAgentReview ||= config.requireAgentReview === true || !!task.requiredBrowserGate ||
+      !!task.requiredProjectBrowserGates?.length || ['auto', 'guided'].includes(task.options.runMode);
     await store.save();
     const gates = gatesFor(config, cwd, task);
     gateRequirements(task, gates);
@@ -1122,7 +1188,8 @@ ${JSON.stringify({
       }
       const evidence = jsonEvidence(args);
       if (phase === 'review' && evidence?.accept === true) {
-        task.requireAgentReview ||= config.requireAgentReview === true || ['auto', 'guided'].includes(task.options.runMode);
+        task.requireAgentReview ||= config.requireAgentReview === true || !!task.requiredBrowserGate ||
+      !!task.requiredProjectBrowserGates?.length || ['auto', 'guided'].includes(task.options.runMode);
         if (task.requireAgentReview && !currentReviewPassed(task, revision, gatesFor(config, cwd, task))) {
           throw new Error('项目要求当前验证版本的独立 Agent 审查通过');
         }
@@ -1140,6 +1207,9 @@ ${JSON.stringify({
       if (task.phase === 'learning') task.learningCandidate = deriveCandidate(task, {
         minimumComplexity: rolePolicy(config, 'learning', 'learning', task.kind).level !== 'off'
       });
+      if (phase === 'learning' && currentReviewPassed(task,revision,gatesFor(config,cwd,task))) {
+        task.acceptance=acceptanceRecord(task,revision,gatesFor(config,cwd,task),{...evidence,source:'operator'});
+      }
       if (phase === 'learning' && evidence.disposition === 'record') {
         if (!await confirm(ctx, '将已验证经验保存到 Obsidian？', evidence.note)) {
           notify(ctx, '经验未写入，任务仍在 learning', 'warning');
@@ -1708,17 +1778,27 @@ ${JSON.stringify({
       ...[...byModel].map(([id, tally]) => `${id} · 顾问正常返回 ${tally.ok}/${tally.total} · 报告的输入与输出 token ${tally.tokens}`)
     ].join('\n'));
   });
-  command('dev-observe','读取本项目编排与可选 Herdr 观察状态',async(args,ctx)=>{
-    if (args) throw new Error('用法 /dev-observe');
-    if (!allowedProject(ctx)) throw new Error('请先核对并信任项目');
-    const cwd=await realpath(ctx.cwd);
-    const path=join(projectDirectory(stateRoot(),cwd),'current.json');
-    const task=await readFile(path,'utf8').then(JSON.parse).catch(error=>{
-      if (error.code==='ENOENT') return undefined;
-      throw error;
-    });
-    notify(ctx,JSON.stringify({workflow:workflowObservation(task),herdr:await herdrHealth()},null,2));
-  });
+  pi.registerCommand('dev-observe',{
+    description:'只读观察本项目及配置授权的 Herdr 项目',
+    handler:async (args,ctx)=>{
+      if (!['','--projects'].includes(args.trim())) return notify(ctx,'用法 /dev-observe [--projects]','warning');
+      if (!allowedProject(ctx)) return notify(ctx,'请先核对并信任项目','warning');
+      try {
+        const cwd=await realpath(ctx.cwd), config=await configuration();
+        const here=await observeProject(stateRoot(),cwd);
+        const approved=args.trim() ? await Promise.all((config.observeProjects ?? []).filter(path=>path!==cwd)
+          .map(async path=>await realpath(path).catch(()=>null)===path?path:null)) : [];
+        const projects=[cwd,...new Set(approved.filter(Boolean))];
+        const visible=await Promise.all(projects.slice(1).map(project=>observeProject(stateRoot(),project)));
+        const taskPath=join(projectDirectory(stateRoot(),cwd),'current.json');
+        const savedOptions=await readBoundedFile(dirname(taskPath),'current.json',4*1024*1024)
+          .then(raw=>JSON.parse(raw).options).catch(()=>({}));
+        const herdr=projectCapabilities(savedOptions,config,cwd,[],{}).herdr.eligible ?
+          await herdrHealth(process.env,projects.filter(path=>config.projects?.[path]?.capabilities?.herdr!=='off')) :
+          {status:'disabled',observer:'native-pi'};
+        notify(ctx,JSON.stringify({workflow:here.workflow ?? {status:here.status},herdr,...(args.trim()?{projects:[here,...visible]}:{})},null,2));
+      } catch { notify(ctx,'无法读取观察状态','warning'); }
+    }});
   command('workflow-doctor', '检查 /dev 在本会话的配置、Skill 和模型范围', async (_args, ctx) => {
     const config = await configuration();
     const plan = route({ taskText: '', task: 'feature', mode: 'normal' }, config);
@@ -1729,7 +1809,7 @@ ${JSON.stringify({
     const gateCount = config.gates?.[await realpath(ctx.cwd)]?.length ?? 0;
     notify(ctx, [
       'pi-dev-workflow '+JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version,
-      'Herdr · '+(await herdrHealth()).status,
+      'Herdr · '+(config.projects?.[await realpath(ctx.cwd)]?.capabilities?.herdr==='off'?'disabled':(await herdrHealth()).status),
       ...(nativePonytail() ? ['检测到 Ponytail 原生扩展；受管主会话须停用其全局注入'] : []),
       `项目已信任 ${allowedProject(ctx) ? '是' : '否'} · 可选模型 ${available.length} 个 · 门禁 ${gateCount} 项`,
       `Skill 已加载 ${paired.found.map(skill => skill.name).join(', ')}`,

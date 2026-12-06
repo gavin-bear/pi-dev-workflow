@@ -1,4 +1,4 @@
-import { realpath, lstat, stat } from 'node:fs/promises';
+import { realpath, lstat, readdir, stat } from 'node:fs/promises';
 import { ponytailLevels, ponytailRoles, rolePolicy } from './engineering-policy.mjs';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
@@ -9,6 +9,75 @@ export const roles = {
   designer: '列出交互状态、响应式与可访问性验收项',
   worker: '实现并验证需求'
 };
+
+const profiles = ['auto','backend','frontend','fullstack','cli','data','automation','infrastructure'];
+const capabilityModes = ['auto','on','off'];
+const specialties = {
+  browser: ['playwright-cli','agent-browser'],
+  visual: ['dev-ui','modern-web','modern-web-guidance','ui-ux','ui-ux-pro-max','impeccable']
+};
+const uiFile = path => !/^(?:docs|scripts)\//.test(path) && /(?:\.(?:tsx|jsx|vue|svelte|html?|css|scss)$|(?:^|\/)(?:frontend|web|client)\/.*\.[cm]?[jt]s$)/i.test(path);
+const backendFile = path => /(?:\.(?:java|kt|go|cs)$|^(?:pom\.xml|go\.mod|build\.gradle(?:\.kts)?|pyproject\.toml|requirements\.txt)$|(?:^|\/)(?:backend|server|api)\/.*\.[cm]?[jt]s$)/i.test(path);
+const uiIntent = /(?:前端|网页|页面(?:布局|交互|渲染|样式)|界面|表单|按钮|可访问性|浏览器|\b(?:css|ui|browser|playwright|responsive|frontend|web page|e2e|accessibility|keyboard)\b)/i;
+const apiIntent = /(?:后端|接口|数据库|\b(?:backend|api|database|server[- ]side)\b)/i;
+
+export async function projectInventory(cwd) {
+  const root = (await readdir(cwd,{withFileTypes:true})).filter(row=>row.isDirectory() || row.isFile());
+  const nested = await Promise.all(root.filter(row=>row.isDirectory() &&
+    /^(?:apps|packages|src|web|frontend|backend|client|server|infra|public)$/.test(row.name)).slice(0,10).map(async row=>
+    (await readdir(resolve(cwd,row.name),{withFileTypes:true})).filter(entry=>entry.isFile())
+      .slice(0,128).map(entry=>row.name+'/'+entry.name)));
+  return [...root.map(row=>row.name),...nested.flat()];
+}
+
+export const isBrowserGate = gate => gate.capability==='browser' || (gate.argv ?? []).some(arg=>
+  /(?:^|\/)(?:playwright(?:-cli)?|agent-browser)(?:\.js)?$|(?:^|\/)browser-(?:behavior|regression-gate)\.mjs$|(?:^|\/)playwright-gate\.mjs$/.test(arg));
+
+export function projectCapabilities(options, config, cwd, files, plan) {
+  const project = config.projects?.[cwd];
+  const selected = options.profile ?? project?.profile ?? 'auto';
+  const web = files.some(uiFile) || files.some(path=>/(?:^|\/)(?:vite|next|nuxt|vue)\.config\./.test(path));
+  const server = files.some(backendFile);
+  const detection = web && server ? 'fullstack' : web ? 'frontend' :
+    files.some(path=>/^(?:infra|terraform|ansible|k8s)$|\.tf$/.test(path)) ? 'infrastructure' :
+    files.some(path=>/^(?:warehouse|dbt_project\.yml|dags)$/.test(path)) ? 'data' :
+    files.includes('bin') || files.includes('cmd') ? 'cli' : server || files.includes('package.json') ? 'backend' :
+    files.some(path=>/\.(?:py|sh)$/.test(path)) ? 'automation' : 'unknown';
+  const profile = selected === 'auto' ? detection : selected;
+  const text=options.taskText ?? '';
+  const ui = options.task === 'ui' || uiIntent.test(text) ||
+    (plan.kind === 'ui' && !apiIntent.test(text) && ['frontend','fullstack'].includes(profile));
+  const settings = Object.fromEntries(['browser','visual','herdr'].map(key=>[key,
+    project?.capabilities?.[key] === 'off' || options.capabilities?.[key] === 'off' ? 'off' :
+      options.capabilities?.[key] ?? project?.capabilities?.[key] ?? 'auto']));
+  const capability = (name, relevant) => ({mode:settings[name],eligible:settings[name]!=='off' && relevant,
+    reason:settings[name]==='off'?'explicitly-disabled':relevant?'task-match':'no-relevant-task-evidence'});
+  const formal = !!options.requiredBrowser || (config.gates?.[cwd] ?? []).some(isBrowserGate);
+  return { profile, profileSource:selected==='auto'?'project-files':'operator', taskType:plan.kind, ui,
+    browser:capability('browser',ui || formal),visual:capability('visual',ui),
+    herdr:capability('herdr',true) };
+}
+
+export function allowsSpecialty(id, capabilities, {files, phase} = {}) {
+  if (!capabilities) return true;
+  if (specialties.browser.includes(id)) return false; // Raw upstream CLI instructions require a separate guarded tool.
+  if (!specialties.visual.includes(id)) return true;
+  const relevant = capabilities.visual.mode !== 'off' && (files?.length ? files.some(uiFile) : capabilities.visual.eligible);
+  return relevant && (id !== 'impeccable' || !phase || phase === 'review') &&
+    (!['ui-ux','ui-ux-pro-max'].includes(id) || !phase || ['brief','requirements','design'].includes(phase));
+}
+
+export function browserFiles(capabilities, config, cwd, files, worker = false) {
+  if (capabilities?.browser.mode === 'off' || (!worker && !capabilities?.browser.eligible)) return [];
+  return (config.projects?.[cwd]?.browser?.files ?? []).filter(file=>files.includes(file));
+}
+
+export function browserContract(capabilities, task, gates) {
+  if (capabilities.browser.mode === 'off' && (task.options?.requiredBrowser || task.requiredBrowserGate ||
+    task.outputs?.requirements?.browserGate || task.requiredProjectBrowserGates?.length || gates.some(isBrowserGate))) {
+    throw new Error('浏览器能力已明确关闭，但当前验收合同包含必要浏览器门禁。请操作者确认并调整能力配置或重新批准任务合同。');
+  }
+}
 
 const skills = {
   feature: 'dev-feature',
@@ -35,6 +104,13 @@ export function parseArgs(args) {
       if (options.runMode) throw new Error('每次只使用一种运行方式');
       options.runMode = flag.slice(2);
     } else if (flag === '--single') options.single = true;
+    else if (flag.startsWith('--profile=') && profiles.includes(flag.slice(10))) options.profile=flag.slice(10);
+    else if (/^--(?:browser|visual|herdr)=(?:auto|on|off)$/.test(flag)) {
+      const [key,value]=flag.slice(2).split('=');
+      options.capabilities ??= {};
+      if (Object.hasOwn(options.capabilities,key)) throw new Error('每项专项能力只能指定一次');
+      options.capabilities[key]=value;
+    }
     else if (/^--require-browser=web-[a-f0-9]{12}$/.test(flag)) {
       if (options.requiredBrowser) throw new Error('每次任务只可指定一个候选浏览器门禁');
       options.requiredBrowser=flag.slice('--require-browser='.length);
@@ -369,10 +445,23 @@ export function validateConfig(config) {
       throw new Error('models 路由配置格式错误');
     }
   }
+  if ('observeProjects' in config && (!isList(config.observeProjects) || config.observeProjects.length>12 ||
+    !config.observeProjects.every(isAbsolute))) throw new Error('观察范围须为最多十二个项目真实绝对路径');
+  if ('projects' in config && (!validMap(config.projects, row=>row && typeof row==='object' && !Array.isArray(row) &&
+    Object.keys(row).every(key=>['profile','capabilities','browser'].includes(key)) &&
+    (row.profile===undefined || profiles.includes(row.profile)) &&
+    (row.capabilities===undefined || validMap(row.capabilities, value=>capabilityModes.includes(value)) &&
+      Object.keys(row.capabilities).every(key=>['browser','visual','herdr'].includes(key))) &&
+    (row.browser===undefined || row.browser && Object.keys(row.browser).every(key=>['chrome','files'].includes(key)) &&
+      typeof row.browser.chrome==='string' && isAbsolute(row.browser.chrome) &&
+      Array.isArray(row.browser.files) && row.browser.files.length<=12 &&
+      row.browser.files.every(file=>validProjectFile(file) && /\.html?$/.test(file)))) ||
+    !Object.keys(config.projects).every(isAbsolute))) throw new Error('项目画像或专项能力配置无效');
   if ('gates' in config && !validMap(config.gates, list => Array.isArray(list) && list.length <= 8 &&
     list.every(gate => typeof gate?.name === 'string' && /^[\p{L}\p{N} _-]{1,45}$/u.test(gate.name) &&
       isList(gate.argv) && gate.argv.length >= 1 &&
-      (gate.tier === undefined || ['standard', 'security'].includes(gate.tier))))) throw new Error('gates 须按工作目录声明 name 和 argv');
+      (gate.tier === undefined || ['standard', 'security'].includes(gate.tier)) &&
+      (gate.capability === undefined || gate.capability === 'browser')))) throw new Error('gates 须按工作目录声明 name 和 argv');
   if (config.obsidian != null && (typeof config.obsidian.vault !== 'string' || !isAbsolute(config.obsidian.vault) ||
     typeof config.obsidian.workspace !== 'string' || !isAbsolute(config.obsidian.workspace) ||
     !/^[a-z0-9][a-z0-9-]{0,49}$/.test(config.obsidian.project ?? ''))) throw new Error('Obsidian 须配置绝对 vault、workspace 路径与 project slug');

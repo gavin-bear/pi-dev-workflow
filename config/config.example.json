@@ -35,6 +35,8 @@
   "userSkills": {},
   "modelTags": {},
   "modelRequirements": { "roles": {}, "tasks": {} },
+  "projects": {},
+  "observeProjects": [],
   "gates": {},
   "knowledgeTerms": {},
   "obsidian": null

@@ -5,7 +5,7 @@ import { dirname,isAbsolute,join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { herdrHealth } from '../extensions/observer.mjs';
+import { herdrHealth, observeProject } from '../extensions/observer.mjs';
 
 const [herdr,pi,out]=process.argv.slice(2);
 if (![herdr,pi,out].every(value=>value && isAbsolute(value))) throw new Error('Use /herdr /pi /new-evidence-dir');
@@ -56,7 +56,7 @@ try {
       "const fs=require('fs');process.exit(fs.readFileSync('app.txt','utf8')==='new swarm app.txt\\n' && fs.readFileSync('extra.txt','utf8')==='new swarm extra.txt\\n'?0:7)" :
       "const fs=require('fs');process.exit(fs.readFileSync('app.txt','utf8')==='auto updated\\n'?0:7)";
     await writeFile(configuration,JSON.stringify({
-      allowProviders:['fixture'],allowSwarm:true,modelTags:{'fixture/reviewer':['primary'],'fixture/second':['secondary']},
+      allowProviders:['fixture'],allowSwarm:true,observeProjects:[join(root,mode==='swarm'?'single':'swarm')],modelTags:{'fixture/reviewer':['primary'],'fixture/second':['secondary']},
       autopilot:{scopes:{[cwd]:{files:mode==='swarm'?['app.txt','extra.txt']:['app.txt']}}},
       gates:{[cwd]:[{name:'Integrated pair',argv:[process.execPath,'-e',check]}]}
     }));
@@ -70,7 +70,7 @@ try {
     project.pane=root_pane.pane_id;
     panes.push(project.pane);
     const argv=['/usr/bin/env','PATH='+env.PATH,'PI_DEV_WORKFLOW_CONFIG='+configuration,'PI_DEV_WORKFLOW_STATE_DIR='+state,
-      'PI_CODING_AGENT_DIR='+agent,'PI_OFFLINE=1','GIT_CONFIG_NOSYSTEM=1','GIT_CONFIG_GLOBAL=/dev/null',
+      'PI_CODING_AGENT_DIR='+agent,'PI_OFFLINE=1','PI_DEV_FIXTURE_HERDR_LIVE=1','GIT_CONFIG_NOSYSTEM=1','GIT_CONFIG_GLOBAL=/dev/null',
       process.execPath,join(packageRoot,'scripts','fixtures','herdr-pi-driver.mjs'),
       pi,join(packageRoot,'extensions','index.ts'),join(packageRoot,'scripts','fixtures','provider.ts'),plugin,
       mode==='swarm'?'/dev --auto Implement fixture pair swarm':'/dev --auto Update fixture label',output];
@@ -79,6 +79,12 @@ try {
     await writeFile(launch,'#!/bin/sh\nexec '+quoted+'\n',{mode:0o700});
     await invoke('pane','run',project.pane,'/bin/sh',launch);
   }
+  const swarm=projects.find(project=>project.mode==='swarm');
+  const live=await wait(async ()=>{
+    const status=await observeProject(swarm.state,swarm.cwd);
+    return status.workflow?.observation==='live' && status.workflow.workers?.some(row=>row.state==='running') ? status : null;
+  });
+  await writeFile(join(out,'live-worker.json'),JSON.stringify(live,null,2));
   const results=await Promise.all(projects.map(async project=>{
     const receipt=await wait(()=>readFile(project.output,'utf8').then(JSON.parse));
     assert.equal(receipt.pane,project.pane,JSON.stringify(receipt));
@@ -86,9 +92,16 @@ try {
     assert.equal(receipt.observed.workflow.execution,project.mode);
     assert.equal(receipt.observed.herdr.status,'connected');
     assert.equal(receipt.observed.herdr.paneMatched,true);
+    assert.equal(receipt.observed.projects.length,2);
+    assert.ok(receipt.observed.herdr.locations.some(row=>row.project===project.cwd && row.pane===project.pane));
     if(project.mode==='swarm') assert.equal(receipt.observed.workflow.workers.length,2);
     return receipt;
   }));
+  const mapped=await wait(async ()=>{
+    const status=await herdrHealth(env,projects.map(project=>project.cwd));
+    return status.locations?.length===2?status:null;
+  });
+  await writeFile(join(out,'mapped-workspaces.json'),JSON.stringify(mapped,null,2));
   const after=await snapshot();
   assert.equal(after.workspaces.length,2);
   assert.notEqual(results[0].observed.workflow.taskId,results[1].observed.workflow.taskId);

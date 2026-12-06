@@ -1,6 +1,6 @@
-# Pi Dev Workflow 1.7.1 部署与使用手册
+# Pi Dev Workflow 1.8.0 部署与使用手册
 
-macOS · 2026-12-06
+macOS · 2026-12-07
 
 这版将 `/dev` 接入持久状态机。开发结果只有在指定 Git 版本通过门禁、审查和经验处置后才能进入 `accepted`。独立执行模式使用 Pi 自身的 Agent SDK。原 1.0 的 `streamSimple` 文字调用在界面和记录中称为 **Advisor**。
 
@@ -34,9 +34,25 @@ pi --offline --no-extensions --no-skills --no-context-files \
 
 更新、回退和卸载沿用原安装范围。项目级操作在动作前加 `--local`。Pi 提示项目未信任时，先检查项目配置和扩展，再用 `--local --approve` 明确授权这次操作。更新先移除旧声明，注册新包失败时脚本尝试恢复旧声明。用 `pi list` 核对结果后重启 Pi。独立配置、任务状态、工作树、Pi 会话和 Vault 笔记保留为用户数据。若需显式指定 Pi 二进制，设 `PI_DEV_WORKFLOW_PI` 为其绝对路径。 [Pi 包更新和卸载](https://docs.pi.dev/latest/packages)
 
-## 从 1.7.0 升级与回退
+## 从 1.7.1 升级与回退
 
-先结束或暂停当前任务。保留 1.7.0 解压目录，将 1.7.1 解压到新目录。在原安装范围用新包执行 `scripts/deploy.sh update /1.7.0包目录`。需回退时用旧包执行 `scripts/deploy.sh rollback /1.7.1包目录`，然后重启 Pi。继续使用原有 Pi 配置、模型认证、任务历史和 Vault。项目评测收据请保存到项目和 Pi 状态目录之外。1.7.0 遗留浏览器候选保留历史。旧版收据缺少行为来源字段，新版需要重新提名、评测和批准。回退前结束使用 `--require-browser` 的任务。旧版无法执行此参数或复核新版候选收据。
+先结束使用必要浏览器门禁的旧任务，保留 1.7.1 解压目录。将 1.8.0 解压到新目录，用新包的 `scripts/deploy.sh update /旧包目录` 更新。需要回退时，用 1.7.1 包的 `scripts/deploy.sh rollback /当前包目录`，随后重启 Pi。继续使用已有 Pi 配置、认证、任务历史与 Vault。
+
+1.7.1 的浏览器收据和审批可供追溯。重新运行旧评测合同以生成新版收据，再重新提名、评测、批准。更换收据目录、门禁名称或 Chrome 路径时也采用同一流程。将新任务显式绑定新候选 ID。
+
+## 项目画像与按需工具
+
+用户配置的 `projects` 用 `pwd -P` 返回的绝对路径作为键。默认画像为 `auto`，也可设为 `backend`、`frontend`、`fullstack`、`cli`、`data`、`automation` 或 `infrastructure`。信息不足时显示 `unknown`。任务路由还参考实际需求、验收合同、变更和 Worker 文件范围。
+
+`browser`、`visual` 和 `herdr` 支持 `auto`、`on` 和 `off`。项目或任务一方明确关闭时，该关闭优先。
+
+```text
+/dev --dry-run --profile=backend --browser=off 修复订单接口返回值
+/dev --auto --visual=off 修复浏览器表单的回车提交
+/dev-observe --projects
+```
+
+后端项目使用自身 Maven、Gradle、pytest、Go Test、类型检查或其他已有门禁。Playwright、Agent Browser 与 Herdr 均可选。需要专项能力时参考 [浏览器配置](BROWSER.md) 和 [Herdr 观察](HERDR.md)。自定义浏览器门禁建议标明 `"capability": "browser"`。已纳入验收合同的必要门禁必须通过。全部 Skill ID、上游版本、适用范围和依赖见 [完整 Skill 清单](DEPENDENCIES.md)。
 
 ## 可实际试用的最小流程
 
@@ -267,12 +283,12 @@ Manual 的多 Agent 范围以此手册为准。Swarm 只调度已明确拆分并
 
 /dev-skills stats [ID] 展示注册版本、角色、实际归因和验收状态。/dev-skills conflicts 展示互斥或多个加载来源。使用 /dev-skills needs-review ID 或 /dev-skills deprecate ID 停止托管加载并保留版本。用 activate ID REVISION 确认恢复。已有旧绑定和原生 Pi Skill 仍按自身配置加载。
 
-### 1.7.1 项目浏览器回归
+### 项目浏览器回归
 
-适用于单个包含内联代码的可信静态 HTML。测试按可访问名称定位文本框，模拟输入和 Enter，并核对列表新增精确匹配的条目。按 [浏览器验证](BROWSER.md) 安装锁定的可选 Playwright 依赖，准备 Chrome 的真实绝对路径。
+适用于单个包含内联代码的可信静态 HTML。测试按可访问名称定位文本框，检查输入前与填入后目标均不存在，再按 Enter，核对恰好新增一条精确匹配的条目。按 [浏览器验证](BROWSER.md) 安装锁定的可选 Playwright 依赖，准备 Chrome 的真实绝对路径。
 
 1. 在项目根目录运行 `/learn regression discover {"evidenceDir":"/绝对路径/收据目录","chrome":"/Chrome/可执行文件"}`。同项目、同合同至少三个不同任务 ID 的有效验收，且执行器实际观察到相同的元素定位、Enter 和新增列表项断言时，生成 `evidence-derived` 候选。项目身份绑定原仓库的真实绝对路径。手工指定时用 `/learn regression propose JSON`，在上述 JSON 中加 `file`、`name`、`gate`、`contract` 和 `baseline`，候选始终标记为 `operator-proposed`。保持收据目录可读。
-2. 使用 `/learn regression evaluate ID 正例提交 反例提交`。两个提交须来自同一基线且页面内容不同。正例通过且反例命中行为断言才可进入 `evaluated`。浏览器启动失败、脚本异常及被拦截请求均无法作为合格反例。
+2. 使用 `/learn regression evaluate ID 正例提交 反例提交`。两个提交须来自同一基线且页面内容不同。正例通过且反例命中行为断言才可进入 `evaluated`。浏览器启动失败或被拦截的请求属于环境问题。实际页面脚本异常单独记录。
 3. 用 `/dev-optimize preview` 查看证据，再用 `/dev-optimize apply ID` 审批启用。每个项目启用一项。用 `/ship --regression` 确认复查当前已提交的目标文件。该命令提供补充证据。
 4. 任务说明提到候选文件或可访问名称时，`/dev` 会提示已批准候选及其行为、版本和来源。若要把它纳入正式验收，用 `/dev --require-browser=web-ID 任务说明` 并确认。原正式门禁和候选一同执行。失败、撤销、依赖变化或证据缺失均阻止该任务通过对应门禁。即使行为失败使候选停用，任务仍保留此必要门禁。需复评时先结束当前任务，再核对 Git 版本、重新评测并批准。
 5. 用 `/dev-optimize rollback ID` 撤销。新冲突收据、原始收据或测试文件损坏、执行器变化及复查失败会停用候选，保留版本和审批历史。

@@ -87,6 +87,12 @@ export function gateRequirements(task, gates) {
       throw new Error('缺少该任务批准的浏览器候选门禁及固定版本');
     }
   }
+  for (const required of task.requiredProjectBrowserGates ?? []) {
+    const matching=gates.filter(gate=>gate.name===required.name);
+    if (matching.length!==1 || gateSignature(matching)!==gateSignature([required])) {
+      throw new Error('必要项目浏览器门禁缺失或已变化，请恢复原合同');
+    }
+  }
   const browserGate=task.outputs?.requirements?.browserGate;
   if (browserGate && gates.filter(gate=>gate.name===browserGate).length!==1) throw new Error('缺少需求指定的唯一浏览器行为门禁');
   if (task.risk && (!gates.some(gate => gate.tier === 'security') ||
@@ -96,7 +102,7 @@ export function gateRequirements(task, gates) {
 }
 
 export const gateSignature = gates => createHash('sha256').update(JSON.stringify(gates.map(
-  ({ name, argv, tier }) => [name, argv, tier ?? 'standard']
+  ({ name, argv, tier, capability }) => [name, argv, tier ?? 'standard', ...(capability?[capability]:[])]
 ))).digest('hex');
 
 export function rework(task, reason) {
@@ -174,6 +180,17 @@ export function currentReviewPassed(task, revision, gates) {
     (run.human && row.role === 'security-human' && row.approved === true)));
 }
 
+export function acceptanceRecord(task, revision, gates, learning) {
+  if (!currentReviewPassed(task,revision,gates)) throw new Error('当前版本缺少通过的独立审查');
+  return {taskId:task.id,commit:revision.commit,diffHash:revision.diffHash,
+    files:[...revision.files],revision:structuredClone(revision),baseline:task.baseline,
+    gateSignature:task.verified.gates,criteriaHash:task.verified.criteriaHash,
+    verificationRound:task.verified.verificationRound,reviewRound:task.agentReviews.at(-1).reviewRound,
+    verification:structuredClone(task.runs.at(-1)),review:structuredClone(task.agentReviews.at(-1)),
+    gates:structuredClone(gates),reviewRefresh:structuredClone(task.outputs.reviewRefresh),
+    learning:structuredClone(learning),time:new Date().toISOString()};
+}
+
 export function abandon(task) {
   if (terminal(task.phase)) throw new Error('当前任务已结束');
   transition(task, 'abandoned', 'operator-abandoned');
@@ -210,17 +227,22 @@ export async function withProjectState(root, cwd, action) {
       if (error.code !== 'ENOENT') throw error;
     }
     if (task && (task.schema !== 1 || !/^[a-f0-9-]{36}$/.test(task.id))) throw new Error('任务状态版本或标识无效');
+    let writes=Promise.resolve();
     return await action({
       path,
       get task() { return task; },
-      async save(next = task) {
-        if (!next) throw new Error('没有可保存的任务');
-        if (task && next.id !== task.id) {
-          if (!terminal(task.phase)) throw new Error('工作区已有未结束任务');
-          await atomicJson(join(directory, task.id + '.json'), task);
-        }
-        await atomicJson(path, next);
-        task = next;
+      save(next = task) {
+        const write=writes.then(async ()=>{
+          if (!next) throw new Error('没有可保存的任务');
+          if (task && next.id !== task.id) {
+            if (!terminal(task.phase)) throw new Error('工作区已有未结束任务');
+            await atomicJson(join(directory, task.id + '.json'), task);
+          }
+          await atomicJson(path, next);
+          task = next;
+        });
+        writes=write.catch(()=>{});
+        return write;
       }
     });
   } finally {

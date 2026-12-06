@@ -97,3 +97,7 @@ node scripts/test-regression.mjs /路径/pi /路径/playwright-cart \
 解压验收包后，用 `node scripts/evaluate.mjs --compare-project /验收包/browser/project-runs` 重算对照。原始合同、每次运行 JSON、门禁输出和正式审查收据均在独立验收包。只为可信公开数据或明确批准的数据设置 `PI_DEV_EVAL_RAW=1`。完整 RPC、截图及 Trace 可能保存页面内容和代码片段，分享前须核对。
 
 外部模型实测需要明确批准 Provider、Model ID、角色、可发送文件和数据、单次及总预算。固定 Git 基线、验收条件和行为门禁后，Plain Pi 与 Workflow 使用相同任务说明独立执行，保留失败、暂停和中断。外部模型不使用确定性夹具的参考修改。
+
+## 真实模型对照准备
+
+先在 Pi 中查看 `/models-health` 的原生注册与模型范围。外部评测须另行确认可发送的数据范围、Provider/模型、角色、总费用上限及停止条件。授权后固定任务目标、Git 基线、允许修改文件与项目原有行为门禁；Plain Pi 与 Workflow 共用同一合同和可实际使用的工具范围。真实模型输入仅包含任务与获准上下文。保留成功、失败、取消、中断和预算事件。1.8.0 的公开项目数据使用本地确定性 Provider，费用和收益不作为真实语义模型结果。

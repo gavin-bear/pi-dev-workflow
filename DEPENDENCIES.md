@@ -1,14 +1,14 @@
-# 1.7.1 当前第三方依赖与版本锁
+# 1.8.0 第三方依赖、版本锁与完整 Skill 清单
 
 运行时与评测主流程为 Node 22.19.0+、Git 和 Pi 的原生 Model Registry / SDK，无新增必装 JavaScript 依赖。实际验收 Node 24.13.0、Pi 1.8.0、Apple Git 2.50.1。Playwright 与 Herdr 分别按下表选装。项目浏览器复跑使用 [Playwright Cart](https://github.com/radekBednarik/playwright-cart/tree/256d7799cd7be04d6ec7aefd0f608c9bc692e855) 的固定 MIT 提交及原有测试，项目源码与浏览器本体均不随插件分发。
 
 | 工具 | 来源及固定版本 | 完整性 | 安装与验证 |
 | --- | --- | --- | --- |
 | Pi Coding Agent | [Pi CLI / SDK](https://docs.pi.dev/latest/extensions) 1.8.0，MIT | 本机 Homebrew 可执行版本；未重分发 | 已装工具。真实 RPC、SDK、原生包管理通过。 |
-| Playwright CLI | [Microsoft Playwright CLI](https://github.com/microsoft/playwright-cli/tree/c872a33cec77fa03c28fa7c6d1ad99d15d04ce42) 0.1.25，Apache-2.0 | npm 完整性与依赖见 evaluation/browser/package-lock.json；含 CLI 上游预发布 playwright 1.66.0-alpha-2026-11-18 | Node 20+，隔离目录 npm ci。官方 Skill 文件和许可证已核对，真实交互与截图通过。 |
-| Playwright Test | [Microsoft Playwright](https://github.com/microsoft/playwright/tree/be480cb5adbb37990e8c7042025ae2dedfdc330a) 1.65.2，Apache-2.0 | npm 依赖完整性见锁文件 | 行为门禁与四种反例实测。 |
+| Playwright CLI | [Microsoft Playwright CLI](https://github.com/microsoft/playwright-cli/tree/c872a33cec77fa03c28fa7c6d1ad99d15d04ce42) 0.1.25，Apache-2.0 | npm 完整性与依赖见 evaluation/browser/package-lock.json；含 CLI 上游预发布 playwright 1.66.0-alpha-2026-11-18 | Node 20+，隔离目录 npm ci。官方 Skill 和许可证按上游固定。受限工具核对 npm 锁和三个执行模块的实际目录内容。 |
+| Playwright Test | [Microsoft Playwright](https://github.com/microsoft/playwright/tree/be480cb5adbb37990e8c7042025ae2dedfdc330a) 1.65.2，Apache-2.0 | npm 依赖完整性见锁文件 | 稳定 Core 负责正式页面行为断言。 |
 | Chrome for Testing | [Playwright 浏览器](https://playwright.dev/docs/browsers) 159.0.8154.6，Chromium v1255 | 与 Playwright Test 1.65.2 的浏览器清单对应 | 独立缓存安装；双 CLI 使用同一版本。Chromium 及其第三方组件许可随上游发行。 |
-| Agent Browser | [Vercel](https://github.com/vercel-labs/agent-browser/tree/0d418bb0eb2a9b581670bd6ac69f1d0d5e237554) 0.45.0，Apache-2.0 | Agent Browser Skill 文件哈希见目录下表；CLI 包完整性见历史研究及原锁 | 兼容工具，仅有需要时与 Playwright CLI 二选一。真实交互通过。 |
+| Agent Browser | [Vercel](https://github.com/vercel-labs/agent-browser/tree/0d418bb0eb2a9b581670bd6ac69f1d0d5e237554) 0.45.0，Apache-2.0 | Agent Browser Skill 文件哈希见目录下表；CLI 包完整性见历史研究及原锁 | 保留人工探索入口，运行时的 SDK 工具使用 Playwright CLI。 |
 | Herdr | [Herdr v0.9.5](https://github.com/herdrdev/herdr/releases/tag/v0.9.5)，commit 2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01，Apache-2.0 | 官方 macOS arm64 资产 SHA-256 fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2 | 官方独立资产或自有包管理器。protocol 22、上游 Pi 集成 v9 和隔离多项目验证。 |
 | RTK / Graphify | config/skill-catalog.json | 锁定 Git 位置，按 CLI、engine 和仓库组件核对不同许可 | 可选，本次无新运行验收。 |
 
@@ -39,13 +39,13 @@
 | ponytail-gain / ponytail-gain | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` / MIT | 随包 / 无 CLI 依赖 |
 | ponytail-help / ponytail-help | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | `ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10` / MIT | 随包 / 无 CLI 依赖 |
 | obsidian-markdown / obsidian-markdown | [obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills) | `9c9560a870fd490b0e1a847f2c8401a50e2d931d` / MIT | 固定导入 / 无 CLI 依赖 |
-| playwright-cli / playwright-cli | [microsoft/playwright-cli](https://github.com/microsoft/playwright-cli) | `c872a33cec77fa03c28fa7c6d1ad99d15d04ce42` / Apache-2.0 | 仅登记 / playwright-cli |
+| playwright-cli / playwright-cli | [microsoft/playwright-cli](https://github.com/microsoft/playwright-cli) | `c872a33cec77fa03c28fa7c6d1ad99d15d04ce42` / Apache-2.0 | 上游原版供审阅 / SDK 路由使用受控改写与实际工具 |
 
 核心自带 dev-feature、dev-debug、dev-ui、dev-review、dev-verify。调度按任务、阶段、角色及互斥组校验。安装、加载、注入、应用和效果分别取证。浏览器并不获得额外工具权限。
 
 pstack 当前固定到 cursor/plugins 的明确分发文件，其同第一方仓库的关系仍未核实。Karpathy 目录的 MIT 来自上游声明；Graphify 必须核对所用组件。1.2.0 研究、旧锁和项目试验背景见 [历史研究](UPSTREAM-RESEARCH.md)。
 
-Playwright CLI 官方 Skill 中包含获取会话 Cookie 的示例，现有敏感文本规则会拦截其全文；将官方内容锁定在 sourceLock 供人工核对，当前不经 /dev-skills 托管导入或自动注入。工作流的 dev-ui 保持受控客户端与行为门禁提示。
+Playwright CLI 官方 Skill 中包含获取会话 Cookie 的示例，现有敏感文本规则会拦截其全文；将官方内容锁定在 sourceLock 供人工核对，运行时只向明确授权的 SDK 角色注入包内受控指引，实际 CLI 操作与 Skill 注入分别记录。
 
 ### 浏览器执行依赖复核
 

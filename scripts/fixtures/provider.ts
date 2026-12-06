@@ -1,6 +1,21 @@
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai';
 
+import { backend, frontend, javaFile, pageFile } from '../../evaluation/specialties.mjs';
 import { knowledgeText, scenarios } from '../../evaluation/scenarios.mjs';
+
+function textboxReference(output) {
+  const start=output.indexOf('{"snapshot":');
+  if (start===-1) return undefined;
+  const find=nodes=>{
+    for (const node of nodes) {
+      if (typeof node==='string') continue;
+      if (node.role==='textbox' && node.name==='Todo item') return node.ref;
+      const nested=find(node.children ?? []);
+      if (nested) return nested;
+    }
+  };
+  return find(JSON.parse(output.slice(start)).snapshot);
+}
 
 export default function fixture(pi) {
   pi.registerProvider('fixture', {
@@ -63,7 +78,58 @@ export default function fixture(pi) {
       const reference = process.env.PI_DEV_EVAL_REFERENCE;
       const scenario = reference ? JSON.parse(reference) : scenarios[process.env.PI_DEV_EVAL_CASE];
       const files = scenario ? Object.keys(scenario.edits) : [];
-      if (input.learningDraft) {
+      const specialty = /^(?:Implement specialty (backend|frontend|fullstack))$/.exec(input.task ?? '')?.[1];
+      if (input.jobId?.startsWith('specialty-') || specialty && input.phase==='development') {
+        const page = input.jobId === 'specialty-page' || specialty==='frontend';
+        const target = page ? pageFile : javaFile;
+        const canUseBrowser=tools.some(tool=>tool.name==='explore_approved_page');
+        const guidance=(input.skills ?? []).map(skill=>skill.name);
+        if (canUseBrowser!==page || guidance.includes('playwright-cli')!==page ||
+            !page && guidance.some(name=>['dev-ui','modern-web-guidance','impeccable','ui-ux-pro-max'].includes(name))) {
+          throw new Error('Incorrect applied specialty tool or Skill scope');
+        }
+        const text=id=>results.find(row=>row.toolCallId===id)?.content?.at(0)?.text ?? '';
+        const browse=(id,action,args={})=>call('explore_approved_page',{action,...args},id);
+        if (!results.length) content=[call('read_review_file',{path:target},'specialty-read'),
+          ...(page?[browse('browser-open','open',{file:target}),browse('browser-before','snapshot')]:[])];
+        else if (page && !text('before-expect')) {
+          const ref=textboxReference(text('browser-before'));
+          if (!ref) throw new Error('No real textbox in the initial CLI snapshot');
+          content=[browse('before-fill','fill',{target:ref,text:'Pi workflow regression item'}),
+            browse('before-press','press',{key:'Enter'}),browse('before-expect','expect',{text:'Pi workflow regression item'})];
+        } else if (!text('specialty-write')) {
+          if (page && !text('before-expect').includes('Observed page mismatch')) throw new Error('No observed defect to repair');
+          content=[call('write_worker_file',{path:target,content:page?frontend(true):backend(true)},'specialty-write')];
+          if (page) content.push(browse('browser-reopen','open',{file:target}),browse('browser-after','snapshot'));
+        } else if (page && !text('after-expect')) {
+          const ref=textboxReference(text('browser-after'));
+          if (!ref) throw new Error('No real textbox in the updated CLI snapshot');
+          content=[browse('after-fill','fill',{target:ref,text:'Pi workflow regression item'}),
+            browse('after-press','press',{key:'Enter'}),browse('after-expect','expect',{text:'Pi workflow regression item'}),
+            browse('after-console','console'),browse('after-screenshot','screenshot')];
+        } else {
+          if (page && !text('after-expect').includes('Observed the expected text')) throw new Error('Browser result missing after the repair');
+          content=[{type:'text',text:input.jobId?'Scoped deterministic fixture finished':
+            JSON.stringify({implementation:'Updated the approved source and obtained targeted local evidence'})}];
+        }
+      } else if (specialty && input.phase) {
+        const needsPage=specialty!=='backend';
+        const outputs={
+          requirements:{scope:input.task,criteria:['Required project behavior passes'],
+            ...(needsPage?{browserGate:'UI behavior'}:{})},
+          design:{design:'Retain the existing interfaces',rollback:'Restore Git baseline'},
+          planning:{steps:['Inspect source and correct behavior','Run formal project tests']}
+        };
+        if (specialty==='fullstack' && input.phase==='planning') {
+          if (!results.length) content=[javaFile,pageFile].map((path,index)=>call('read_review_file',{path},'specialty-plan-'+index));
+          else outputs.planning.jobs=[javaFile,pageFile].map((path,index)=>({
+            jobId:index?'specialty-page':'specialty-java',objective:'Correct '+path,dependencies:[],readFiles:[path],
+            writeFiles:[path],createFiles:[],estimatedBudget:index?6:3,requiredCapabilities:[],
+            acceptanceCriteria:[{description:'Validate actual project behavior',gate:index?'UI behavior':'Java service'}]
+          }));
+        }
+        content ??= [{type:'text',text:JSON.stringify(outputs[input.phase])}];
+      } else if (input.learningDraft) {
         content=[{type:'text',text:JSON.stringify({rootCause:null,fix:'Reuse the caption recovery output',conditions:['caption memory'],counterConditions:[]})}];
       } else if (input.healthProbe) {
         content=[{type:'text',text:'OK'}];
@@ -174,15 +240,19 @@ export default function fixture(pi) {
           cost: { input: charge, output: 0, cacheRead: 0, cacheWrite: 0, total: charge } },
         stopReason: content.some(part => part.type === 'toolCall') ? 'toolUse' : 'stop', content
       };
-      if (model.id === 'fails') {
-        output.stopReason = 'error';
-        output.errorMessage = 'synthetic provider unavailable';
-        stream.push({ type: 'error', reason: 'error', error: output });
-      } else {
-        stream.push({ type: 'start', partial: output });
-        stream.push({ type: 'done', reason: output.stopReason, message: output });
-      }
-      stream.end();
+      const send=()=>{
+        if (model.id === 'fails') {
+          output.stopReason = 'error';
+          output.errorMessage = 'synthetic provider unavailable';
+          stream.push({ type: 'error', reason: 'error', error: output });
+        } else {
+          stream.push({ type: 'start', partial: output });
+          stream.push({ type: 'done', reason: output.stopReason, message: output });
+        }
+        stream.end();
+      };
+      if (process.env.PI_DEV_FIXTURE_HERDR_LIVE==='1' && input.jobId && !results.length) setTimeout(send,700);
+      else send();
       return stream;
     }
   });

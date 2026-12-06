@@ -315,14 +315,7 @@ export async function runAutopilot(task, io) {
           if (!engine.currentReviewPassed(task, revision)) throw fault('review-incomplete', 'Review no longer covers the acceptance revision');
           check();
           const beforeAcceptance = structuredClone(task);
-          task.acceptance = { taskId: task.id, commit: revision.commit, diffHash: revision.diffHash,
-            files: [...revision.files], revision: structuredClone(revision), baseline: task.baseline,
-            gateSignature: task.verified.gates, criteriaHash: task.verified.criteriaHash,
-            verificationRound: task.verified.verificationRound, reviewRound: task.agentReviews.at(-1).reviewRound,
-            verification: structuredClone(task.runs.at(-1)), review: structuredClone(task.agentReviews.at(-1)),
-            gates: structuredClone(task.outputs.reviewEvidence?.gates),
-            reviewRefresh: structuredClone(task.outputs.reviewRefresh),
-            learning: structuredClone(task.learningArtifacts), time: new Date().toISOString() };
+          task.acceptance = engine.acceptanceRecord(task,revision,task.outputs.reviewEvidence?.gates,task.learningArtifacts);
           engine.advance(task, evidence, revision);
           try { await complete(); }
           catch (error) {

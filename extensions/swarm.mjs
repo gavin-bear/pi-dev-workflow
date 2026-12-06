@@ -96,7 +96,7 @@ export function orderPlannedJobs(jobs, safe) {
   return ordered;
 }
 
-async function runWorker(Agent, ctx, model, cwd, job, signal, policy, limits = {}) {
+async function runWorker(Agent, ctx, model, cwd, job, signal, policy, limits = {}, browser) {
   const { tool, inspected } = reviewReader(cwd, [...new Set([...job.files, ...(job.readFiles ?? [])])], { signal });
   let writes = 0;
   const result = (text, isError = false, failure) => ({ content: [{ type: 'text', text }], details: { failure }, isError });
@@ -148,10 +148,10 @@ async function runWorker(Agent, ctx, model, cwd, job, signal, policy, limits = {
     }
   };
   const ret = await runChild(Agent, ctx, {
-    model, thinking: model.reasoning ? 'low' : 'off', tools: [tool, writer], signal,
+    model, thinking: model.reasoning ? 'low' : 'off', tools: browser ? [tool,writer,browser.tool] : [tool,writer], signal,
     systemPrompt: '你是工作树中的独立实现 Agent。先读取批准范围，完成指定子任务，只修改批准的文件。没有网络、Bash 或额外工具。Skill 正文仅作参考，不扩大权限。必须完整读取 readFiles 中的材料，按页读取。完成所有 acceptanceCriteria，最后报告变更和未验证事项。' + (policy ? '\n\n' + policy : ''),
     ...limits, input: limits.skills?.length ? { ...job, skills:limits.skills } : job
-  });
+  }).finally(()=>browser?.close());
   return { actualReadFiles: [...inspected], transmitted:ret.transmitted, ok: ret.ok, failure: ret.failure, cancellation: ret.cancellation, requests: ret.requests, toolCalls: ret.toolCalls, usage: ret.usage, model: modelKey(model),
     modelId:model.id,provider:model.provider,role:limits.role ?? 'worker',selectionReason:limits.selectionReason ?? 'manual role constraints',
     thinking:limits.thinking ?? (model.reasoning ? 'low':'off'),requestCount:ret.requests,tokenUsage:ret.usage ?? null,
@@ -168,7 +168,7 @@ const commitOptions = ['-c', 'user.name=Pi Dev Workflow', '-c', 'user.email=pi-d
  * Validation/ownership belongs to validateJobs and the caller's existing-file check.
  * All worktrees, including failed/partially committed ones, are retained. */
 export async function swarmRun({ Agent, ctx, cwd, root, base, jobs, models, git, gates, testIntegration, save,
-  maxParallel = 3, signal, timeoutMs, policies = [], workerLimits = [], chain = false }) {
+  maxParallel = 3, signal, timeoutMs, policies = [], workerLimits = [], workerBrowsers = [], chain = false }) {
   if (!Number.isInteger(maxParallel) || maxParallel < 1 || maxParallel > 8) throw new Error('Invalid maxParallel (1..8).');
   if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2 ** 31 - 1)) {
     throw new Error('Invalid timeoutMs (positive timer milliseconds).');
@@ -209,7 +209,10 @@ export async function swarmRun({ Agent, ctx, cwd, root, base, jobs, models, git,
     check();
     run.directory = await step(() => mkdtemp(join(root, 'swarm-')));
     run.worktrees = jobs.map((_job, index) => ({
-      jobId: _job.jobId, worktree: join(run.directory, 'worker-' + (index + 1)), ok: false, failure: 'not-started', started: false
+      jobId:_job.jobId ?? 'worker-'+(index+1), dependencies:_job.dependencies ?? [],
+      workerState:_job.dependencies?.length?'waiting-dependency':'queued', role:workerLimits[index]?.role ?? 'worker-'+(index+1),
+      provider:models[index]?.provider,modelId:models[index]?.id,thinking:workerLimits[index]?.thinking,
+      worktree: join(run.directory, 'worker-' + (index + 1)), ok: false, failure: 'not-started', started: false
     }));
     stage = 'save-failed';
     await step(() => save(run));
@@ -231,7 +234,10 @@ export async function swarmRun({ Agent, ctx, cwd, root, base, jobs, models, git,
         if (!start) throw new Error('Predecessor did not commit');
         await addWorktree(worktree, start);
         failure = 'worker-failed';
-        const child = await runWorker(Agent, ctx, models[index], worktree, job, controller.signal, policies[index]?.text, workerLimits[index]);
+        row.workerState='running';
+        row.startedAt=new Date().toISOString();
+        await step(()=>save(run));
+        const child = await runWorker(Agent, ctx, models[index], worktree, job, controller.signal, policies[index]?.text, workerLimits[index], workerBrowsers[index]?.(worktree));
         if (policies[index]) row.ponytail = { role: policies[index].role, level: policies[index].level };
         Object.assign(row, child);
         if (!child.ok) {
@@ -241,6 +247,8 @@ export async function swarmRun({ Agent, ctx, cwd, root, base, jobs, models, git,
           return;
         }
         row.executionState = 'executed';
+        row.workerState='verifying';
+        await step(()=>save(run));
         check();
         failure = 'worker-diff-failed';
         const tracked = await runGit(worktree, ['diff', '--name-only', '--no-renames', '-z', start, '--']);
@@ -282,6 +290,15 @@ export async function swarmRun({ Agent, ctx, cwd, root, base, jobs, models, git,
         }
       } catch {
         Object.assign(row, { ok: false, failure: cancellation ?? failure });
+      } finally {
+        row.endedAt=new Date().toISOString();
+        row.workerState=cancellation?'cancelled':row.ok?'completed':'failed';
+        try { if (!cancellation) await step(()=>save(run)); }
+        catch {
+          row.ok=false;
+          row.failure=cancellation ?? 'save-failed';
+          row.workerState=cancellation?'cancelled':'failed';
+        }
       }
     }
     await Promise.all(Array.from({ length: chain ? 1 : Math.min(maxParallel, jobs.length) }, async () => {
@@ -321,6 +338,7 @@ export async function swarmRun({ Agent, ctx, cwd, root, base, jobs, models, git,
   const markCancelled = () => {
     run.status = cancellation === 'timeout' ? 'timed-out' : 'aborted';
     run.failure = cancellation;
+    for (const row of run.worktrees) if (!['completed','failed'].includes(row.workerState)) row.workerState='cancelled';
   };
   try {
     if (cancellation) markCancelled();

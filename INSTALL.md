@@ -68,6 +68,27 @@ pi --offline --no-extensions --no-skills --no-context-files \
 
 首次自动执行会要求确认授权范围：精确文件清单（可用 `autopilot.scopes` 限定，含 `createFiles`）、Provider、门禁 argv 与资源上限。Guided 在需求与计划处暂停，拒绝后产物保留，`/dev-resume` 复用。开发 Agent 只能读取和改写已授权文件，写前必须完整读取；工作区出现授权外变更时直接拒绝。风险只能上升：命中高风险路径或内容规则后，需要操作者确认、security 门禁和独立安全审查。取消未确认的开发调用不会被重放；确认进程已结束后用 `/dev-resume` 恢复。
 
+#### 大型仓库的文件范围配置
+
+在 `~/.config/pi-dev-workflow/config.json` 中合并以下配置；若设置了 `PI_DEV_WORKFLOW_CONFIG`，则编辑它指向的文件。把项目键替换为 Pi 工作目录的 `pwd -P` 输出，把文件名替换为本次任务实际需要的仓库相对路径。
+
+```json
+{
+  "autopilot": {
+    "scopes": {
+      "/Users/you/Projects/app": {
+        "files": ["src/cancel.ts", "tests/cancel.test.ts"],
+        "createFiles": ["tests/cancel-retry.test.ts"]
+      }
+    }
+  }
+}
+```
+
+`files` 是现有文件，`createFiles` 是允许创建的文件。不需要创建文件时填 `"createFiles": []`；只授权新文件时填 `"files": []`，因为省略 `files` 仍会使用 Git 跟踪文件。未配置项目 scope 时，默认使用通过安全检查的 Git 跟踪文件。两份清单合计最多 80 项，不接受通配符、越界或受保护路径。超过上限请按功能点拆批，不会自动截取或扩大范围。
+
+新建 Guided / Auto 任务时，范围不合规不会创建任务。修正配置后重新运行原创建命令；若任务已经落盘，修正配置后运行 `/dev-resume`，保留原任务 ID 和阶段，继续原有授权确认流程，不需要用 `/dev-advance` 绕行。Manual 模式不使用这项预检。
+
 ### 手工 JSON 流程
 
 在 Pi 中逐步执行。每条 `/dev-advance` 的 JSON 由操作者核对并提交。

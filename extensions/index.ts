@@ -19,7 +19,7 @@ import { abandon, acceptanceRecord, advance, atomicJson, concludeVerification, c
 import { captureRevision, changedText, digest, readBoundedFile } from './revision.mjs';
 import { callMetrics, compareEvaluations, evaluationRuns, modelStats, taskMetrics } from './evaluation.mjs';
 import { suites } from '../evaluation/scenarios.mjs';
-import { createAutopilotIO, gateApproval, gateDiagnostic } from './autopilot-runtime.mjs';
+import { AutopilotScopeError, createAutopilotIO, gateApproval, gateDiagnostic, resolveAutopilotScope } from './autopilot-runtime.mjs';
 
 const runFile = promisify(execFile);
 const STATE = 'pi-dev-workflow/run-v1';
@@ -812,9 +812,20 @@ ${JSON.stringify({
     throw new Error('另一个 Pi 回合仍在开发。等该回合结束后再推进任务');
   }
 
-  async function executeAutopilot(ctx) {
+  function reportScopeBlock(error, cwd, task?) {
+    if (!(error instanceof AutopilotScopeError)) throw error;
+    const scope = `autopilot.scopes[${JSON.stringify(cwd)}]`;
+    pi.sendMessage({ customType: 'pi-dev-workflow/scope-block', display: true, content: [
+      task ? describeTask(task) + ' · 文件授权受阻' : '未创建任务 · 文件授权受阻',
+      error.message,
+      `编辑工作流配置 ${JSON.stringify(configPath())}，项目键为 ${JSON.stringify(cwd)}。`,
+      `在 ${scope}.files 中填入需要读取或改写的现有文件，在 ${scope}.createFiles 中填入要创建的文件。两项均使用仓库相对的精确文件路径；没有新文件可写 []。`,
+      task ? '保存配置后运行 /dev-resume，继续原任务并确认授权。' : '保存配置后重新运行原创建命令，再确认授权。'
+    ].join('\n\n') }, { triggerTurn: false });
+  }
+
+  async function executeAutopilot(ctx, resuming = false) {
     const config = await configuration();
-    const { Agent } = await import('@earendil-works/pi-agent-core');
     const { runAutopilot } = await import('./orchestrator.mjs');
     autopilotController = new AbortController();
     try {
@@ -836,7 +847,8 @@ ${JSON.stringify({
         task.automation ??= {};
         task.automation.observerPid=process.pid;
         const io = await createAutopilotIO({
-          task, cwd, config, gates, Agent, ctx, capabilities, worktreeRoot: dirname(store.path),
+          task, cwd, config, gates, ctx, capabilities, worktreeRoot: dirname(store.path),
+          loadAgent: async () => (await import('@earendil-works/pi-agent-core')).Agent,
           refreshKnowledge: async () => relevantKnowledge(
             await notesDirectory(config,cwd,false).catch(()=>undefined),
             await knowledgeIndex(dirname(store.path)), task.options.taskText
@@ -884,7 +896,9 @@ ${JSON.stringify({
             await store.save();
             return selected.loaded;
           }
-        });
+        }).catch(error => reportScopeBlock(error, cwd, task));
+        if (!io) return;
+        if (resuming) notify(ctx, describeTask(task) + ' · 状态路径 ' + store.path);
         await runAutopilot(task, io);
         if (task.requiredBrowserGate && task.phase!=='accepted') await onBrowserFailure(store,task,ctx);
         if (task.phase === 'accepted' && sameRevision(task.debugRepair,task.acceptance)) {
@@ -984,6 +998,10 @@ ${JSON.stringify({
     }
     const created = await projectState(ctx, async (store, cwd) => {
       if (store.task && !terminal(store.task.phase)) throw new Error('当前工作区已有任务。用 /dev-resume 继续');
+      if (options.runMode !== 'manual') {
+        try { await resolveAutopilotScope(cwd, config); }
+        catch (error) { return reportScopeBlock(error, cwd); }
+      }
       const inventory=await projectInventory(cwd);
       const capabilities=projectCapabilities(options,config,cwd,inventory,plan);
       const configuredGates=gatesFor(config,cwd);
@@ -1052,6 +1070,7 @@ ${JSON.stringify({
       if (args && (name!=='dev-state' || !['--audit','--report'].includes(args))) throw new Error('用法 /dev-state [--audit|--report]');
       const auto = await projectState(ctx, async store => {
         const task = requireTask(store);
+        if (name === 'dev-resume' && ['auto', 'guided'].includes(task.options.runMode) && !terminal(task.phase) && task.phase !== 'blocked') return true;
         const help = phaseContract(task.phase);
         const guidance = task.phase === 'verification' ? '/dev-advance 重新执行或继续门禁' :
           task.phase === 'development' ? '/dev-run 启动或重试主 Agent。提交 Git 后用 /dev-advance 提交实施产物' :
@@ -1074,9 +1093,8 @@ ${JSON.stringify({
           attribution:task.attribution, evidenceLevels:{retrieved:'matched by lookup',loaded:'validated text available',injected:'submitted to Provider',applied:'operator confirmed concrete action',verified:'concrete operator attribution or observed guarded repair bound to the current gate and review'},
           knowledgeUse:task.knowledgeUse, experienceUse: task.experienceUse?.map(row => row.status === 'used' ? { ...row, status: 'legacy-unverified' } : row), skillSelection: task.skillSelection, debt: task.debt, acceptance: task.acceptance, note: task.note, events: task.events
         }, null, 2));
-        return ['auto', 'guided'].includes(task.options.runMode) && !terminal(task.phase) && task.phase !== 'blocked';
       });
-      if (name === 'dev-resume' && auto) await executeAutopilot(ctx);
+      if (auto) await executeAutopilot(ctx, true);
     });
   }
 

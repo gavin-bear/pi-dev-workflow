@@ -60,7 +60,7 @@ test('configuration rejects unbounded swarm and autopilot limits before any run 
     assert.throws(() => validateConfig({ swarm }), /swarm/);
   }
   for (const autopilot of [{ maxModelCalls: 129 }, { maxToolCalls: 0 }, { maxDurationMs: 3600001 }, { budgetUsd: 0 },
-    { scopes: { relative: { files: ['a.ts'] } } }, { scopes: { '/work/project': { files: ['../a.ts'] } } },
+    { scopes: { relative: { files: ['a.ts'] } } },
     { scopes: { '/work/project': { files: 'a.ts' } } }, { unlimited: true }]) {
     assert.throws(() => validateConfig({ autopilot }), /autopilot/);
   }

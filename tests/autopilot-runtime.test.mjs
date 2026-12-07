@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createTask } from '../extensions/engine.mjs';
-import { createAutopilotIO } from '../extensions/autopilot-runtime.mjs';
+import { createAutopilotIO, resolveAutopilotScope } from '../extensions/autopilot-runtime.mjs';
 import { runAutopilot } from '../extensions/orchestrator.mjs';
 
 async function repo(t, extra = []) {
@@ -19,6 +19,33 @@ async function repo(t, extra = []) {
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'baseline');
   return { cwd, baseline: git('rev-parse', 'HEAD').trim() };
 }
+test('default Git scope accepts 80 eligible files but does not truncate 81', async t => {
+  const extra = Array.from({ length: 79 }, (_, i) => `file-${i}.txt`);
+  const { cwd } = await repo(t, [...extra, '.env']);
+  const scope = await resolveAutopilotScope(cwd, {});
+  assert.equal(scope.files.length, 80);
+  assert.ok(!scope.files.includes('.env'));
+  await writeFile(join(cwd, 'overflow.txt'), 'tracked');
+  execFileSync('git', ['add', 'overflow.txt'], { cwd });
+  await assert.rejects(resolveAutopilotScope(cwd, {}), /未配置显式 scope.*81 项，上限 80 项.*拆批/);
+});
+
+test('explicit scope counts files and createFiles together, preserves fallback, and rejects unsafe paths', async t => {
+  const { cwd } = await repo(t, ['.env']);
+  const explicit = scope => resolveAutopilotScope(cwd, { autopilot: { scopes: { [cwd]: scope } } });
+  const createFiles = Array.from({ length: 79 }, (_, i) => `new-${i}.txt`);
+  assert.equal((await explicit({ files: ['app.txt'], createFiles })).approvedFiles.length, 80);
+  await assert.rejects(explicit({ files: ['app.txt'], createFiles: [...createFiles, createFiles[0]] }), /显式清单.*81 项，上限 80 项/);
+  for (const scope of [
+    { files: ['*.txt'] }, { files: ['.env'] }, { files: ['app.txt', '../outside.txt'] },
+    { files: [], createFiles: ['src/**/*.txt'] }, { files: [], createFiles: ['.pi/config.json'] }
+  ]) await assert.rejects(explicit(scope), /不合法、不可访问或受保护/);
+  const small = await repo(t);
+  const fallback = await resolveAutopilotScope(small.cwd, { autopilot: { scopes: { [small.cwd]: { createFiles: ['new.txt'] } } } });
+  assert.deepEqual(fallback.approvedFiles, ['app.txt', 'new.txt']);
+  assert.deepEqual((await explicit({ files: [], createFiles: ['new.txt'] })).approvedFiles, ['new.txt']);
+});
+
 const model = { provider: 'fixture', id: 'local', reasoning: false, input: ['text'], contextWindow: 32000,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
 function fixtureAgent(action) {

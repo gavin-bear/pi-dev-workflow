@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import factory from '../extensions/index.ts';
-import { withProjectState } from '../extensions/engine.mjs';
+import { createTask, withProjectState } from '../extensions/engine.mjs';
 import { chooseModel, eligible, parseArgs, route, safeTarget, validateConfig } from '../extensions/core.mjs';
 
 const main = { provider: 'local', id: 'main' };
@@ -79,7 +79,7 @@ async function harness(t) {
     await rm(temp, { recursive: true, force: true });
   });
   const hostCommands = [];
-  const commands = new Map(), hooks = new Map(), entries = [], prompts = [], calls = [], messages = [];
+  const commands = new Map(), hooks = new Map(), entries = [], prompts = [], calls = [], messages = [], displayed = [];
   let current = main;
   const ctx = {
     cwd, isProjectTrusted: () => true, hasUI: true, isIdle: () => true, hasPendingMessages: () => false,
@@ -114,10 +114,11 @@ async function harness(t) {
     on: (event, handler) => hooks.set(event, handler),
     setModel: async model => { current = model; return true; },
     sendUserMessage: async prompt => { prompts.push(prompt); },
+    sendMessage: (message, options) => displayed.push({ message, options }),
     appendEntry: (customType, data) => entries.push({ type: 'custom', customType, data })
   });
   return {
-    ctx, cwd, entries, prompts, calls, messages, hostCommands,
+    ctx, cwd, configPath, git, entries, prompts, calls, messages, displayed, hostCommands,
     configure: config => writeFile(configPath, JSON.stringify({ defaultRunMode: 'manual', ...config })),
     run: (command, args = '') => commands.get(command)(args, ctx),
     tool: (toolName, input) => hooks.get('tool_call')({ toolName, input }, ctx),
@@ -416,6 +417,71 @@ async function beginManualDevelopment(h, config = {}) {
 }
 
 const manualState = (h, action = store => store.task) => withProjectState(join(h.cwd, 'state'), h.cwd, action);
+
+async function trackScopeOverflow(h) {
+  await Promise.all(Array.from({ length: 80 }, (_, i) => writeFile(join(h.cwd, `fixture-${i}.txt`), 'scope fixture')));
+  h.git('add', '.');
+}
+
+test('Guided and Auto scope preflight does not create a task; Manual still works', async t => {
+  const h = await harness(t);
+  await trackScopeOverflow(h);
+  await h.configure({ defaultRunMode: 'guided' });
+  h.ctx.ui.confirm = async () => assert.fail('Preflight should not request approval');
+  for (const args of ['调整组件标签', '--auto 调整组件标签']) {
+    await h.run('dev', args);
+    assert.equal(await manualState(h), undefined);
+    const { message, options } = h.displayed.at(-1);
+    assert.equal(message.display, true);
+    assert.equal(options.triggerTurn, false);
+    assert.match(message.content, /未创建任务[\s\S]*未配置显式 scope.*81 项，上限 80 项/);
+    for (const hint of [h.configPath, `autopilot.scopes[${JSON.stringify(h.cwd)}].files`, '.createFiles', '重新运行原创建命令']) {
+      assert.ok(message.content.includes(hint), hint);
+    }
+  }
+  await h.configure({ autopilot: { scopes: { [h.cwd]: { files: ['../outside'] } } } });
+  await h.run('dev', '--auto 调整组件标签');
+  assert.equal(await manualState(h), undefined);
+  assert.match(h.displayed.at(-1).message.content, /files 第 1 项 包含不合法/);
+  await h.run('dev', '--manual 调整组件标签');
+  assert.equal((await manualState(h)).options.runMode, 'manual');
+  await h.run('dev-resume');
+  assert.match(h.messages.at(-1).message, /\/dev-advance <JSON>/);
+  assert.equal(h.calls.length, 0);
+});
+
+test('automatic resume preserves task and phase on scope error, and reopens approval after config repair', async t => {
+  const h = await harness(t);
+  await trackScopeOverflow(h);
+  h.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'scope overflow');
+  const options = parseArgs('--guided 调整组件标签');
+  const baseline = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: h.cwd, encoding: 'utf8' }).trim();
+  const task = createTask(options, route(options, {}), baseline);
+  await manualState(h, store => store.save(task));
+  const persisted = await manualState(h);
+  const approvals = [];
+  h.ctx.ui.confirm = async (title, detail) => { approvals.push({ title, detail }); return false; };
+  await h.run('dev-resume');
+  assert.deepEqual(await manualState(h), persisted);
+  assert.equal(approvals.length, 0);
+  assert.match(h.displayed.at(-1).message.content, /文件授权受阻[\s\S]*保存配置后运行 \/dev-resume/);
+  assert.ok(h.displayed.at(-1).message.content.includes(task.id));
+  assert.ok(!h.displayed.at(-1).message.content.includes('/dev-advance'));
+  assert.equal(h.messages.length, 0);
+
+  await h.configure({ autopilot: { scopes: { [h.cwd]: { files: ['fixture-0.txt'], createFiles: ['new.txt'] } } } });
+  await h.run('dev-resume');
+  const resumed = await manualState(h);
+  assert.equal(resumed.id, task.id);
+  assert.equal(resumed.phase, task.phase);
+  assert.equal(resumed.authorization, undefined);
+  assert.equal(approvals.length, 1);
+  assert.match(approvals[0].title, /scope/);
+  assert.deepEqual(JSON.parse(approvals[0].detail).files, ['fixture-0.txt', 'new.txt']);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.displayed.length, 1);
+  assert.ok(h.messages.every(({ message }) => !message.includes('/dev-advance')));
+});
 
 test('managed Manual Bash requires separate risk approval and persists only the shell risk signal', async t => {
   const h = await harness(t);

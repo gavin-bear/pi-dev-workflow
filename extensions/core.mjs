@@ -415,7 +415,8 @@ export function validateConfig(config) {
   }
   if ('autopilot' in config) {
     const auto = config.autopilot;
-    const fileList = value => value === undefined || (Array.isArray(value) && value.every(validProjectFile));
+    // 具体路径由工作区的自动执行范围校验处理，以便报告项目键及出错位置。
+    const fileList = value => value === undefined || Array.isArray(value);
     if (!bounded(auto, { maxModelCalls: 128, maxToolCalls: 1000, maxDurationMs: 3600000 }) ||
       Object.keys(auto).some(key => !['maxModelCalls', 'maxToolCalls', 'maxDurationMs', 'budgetUsd', 'scopes', 'integration', 'protectedBranches'].includes(key)) ||
       ('integration' in auto && !['review-before-merge','merge-then-review','manual-merge'].includes(auto.integration)) ||

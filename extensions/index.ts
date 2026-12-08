@@ -1,4 +1,5 @@
 import { herdrHealth, observeProject, workflowObservation } from './observer.mjs';
+import { createProgress, phaseLabel, progressPanel, PROGRESS, webSessionAnchor } from './progress.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -835,10 +836,19 @@ ${JSON.stringify({
     const config = await configuration();
     const { runAutopilot } = await import('./orchestrator.mjs');
     autopilotController = new AbortController();
+    const timeline = createProgress();
+    let render;
+    const show = (phase, text, options = { announce: false, separate: false }) => {
+      timeline.start(phase, text, options.separate);
+      render?.();
+      if (render && options.announce) pi.sendMessage({customType:PROGRESS,display:true,content:text}, {triggerTurn:false});
+    };
     try {
       await projectState(ctx, async (store, cwd) => {
         const task = requireTask(store);
         await ensureNoWorker(store);
+        render = progressPanel(pi, ctx, timeline.data);
+        show(task.phase, `${phaseLabel(task.phase)} · 准备${resuming ? '恢复' : '启动'} · 任务 ${task.id.slice(0, 8)}`);
         let gates;
         try { gates=gatesFor(config,cwd,task); }
         catch (error) {
@@ -869,16 +879,28 @@ ${JSON.stringify({
           confirm: async (kind, detail) => {
             task.automation.awaitingApproval={kind,time:new Date().toISOString()};
             await store.save();
-            ctx.ui.setStatus('pi-dev-workflow',task.phase+' · 等待批准 · '+kind);
-            try {return await confirm(ctx,'工作流确认 · '+kind,JSON.stringify(detail));}
-            finally {delete task.automation.awaitingApproval;await store.save();}
+            const heading = `${phaseLabel(task.phase)} · 等待批准 · ${kind}`;
+            ctx.ui.setStatus('pi-dev-workflow', heading);
+            show(task.phase, heading, {announce:true,separate:false});
+            try {
+              const approved = await confirm(ctx,'工作流确认 · '+kind,JSON.stringify(detail));
+              show(task.phase, `${kind} · ${approved ? '已批准' : '未批准'}`);
+              return approved;
+            } finally {delete task.automation.awaitingApproval;await store.save();}
           },
-          phaseStarted: phase => ctx.ui.setStatus('pi-dev-workflow',
-            task.options.runMode+' · '+phase+' · '+(task.risk?'高风险':'常规')+' · 第 '+task.automation.attempts[phase]+' 次'),
-          progress: ({phase,role,model,thinking,remainingCalls,gate})=>{
+          phaseStarted: phase => {
+            const text = `${phaseLabel(phase)} · 开始第 ${task.automation.attempts[phase]} 次执行`;
+            ctx.ui.setStatus('pi-dev-workflow', text);
+            show(phase, text, {announce:true,separate:true});
+          },
+          phaseCompleted: phase => show(phase, `${phaseLabel(phase)} · 本步执行结束`, {announce:true,separate:false}),
+          progress: ({phase,role,model,thinking,remainingCalls,gate,detail})=>{
+            if (detail) { timeline.detail(detail); render?.(); return; }
             task.automation.currentGate=gate;
-            ctx.ui.setStatus('pi-dev-workflow',gate ? phase+' · 门禁 '+gate :
-              phase+' · '+role+' · '+model+' · Thinking '+thinking+' · 剩余请求 '+remainingCalls);
+            const text = gate ? `${phaseLabel(phase)} · 运行门禁 ${gate}` :
+              `${phaseLabel(phase)} · ${role} · ${model} · Thinking ${thinking} · 剩余请求 ${remainingCalls}`;
+            ctx.ui.setStatus('pi-dev-workflow', text);
+            show(phase, text);
           },
           status: current => {
             ctx.ui.setStatus('pi-dev-workflow', `${current.options.runMode} · ${current.phase} · ${current.risk ? '高风险' : '常规'} · 已记录 Provider 请求 ${callMetrics(current.modelCalls).ledger?.observedRequests ?? 'unknown'}`);
@@ -925,15 +947,21 @@ ${JSON.stringify({
           notify(ctx,'工程任务已验收，候选文件生成失败；可用 /learn artifacts 重试','warning'));
         const finish=task.phase==='accepted' ? ' · '+task.acceptance.files.length+' 个变更文件 · '+task.acceptance.commit.slice(0,12)+
           ' · 门禁 '+task.acceptance.verification.rows.length+' 项 · 独立审查通过 · 详细报告 /dev-state --report' : '';
-        notify(ctx, describeTask(task) + finish + (task.automation?.paused ? ' · 已暂停 · ' + task.automation.reason : ''));
+        const summary = describeTask(task) + finish + (task.automation?.paused ? ' · 已暂停 · ' + task.automation.reason : '');
+        timeline.finish(summary);
+        notify(ctx, summary);
+        if (render) pi.sendMessage({customType:PROGRESS,display:true,content:summary}, {triggerTurn:false});
         if (io.separateBriefing && task.automation?.paused && task.automation.reason === 'permission') {
           pi.sendMessage({ customType: 'pi-dev-workflow/scope-block', display: true,
             content: `${describeTask(task)}\n\n${task.automation.detail}\n\n请核对范围后运行 /dev-resume。` }, { triggerTurn: false });
         }
       });
     } finally {
+      if (!timeline.data.done) timeline.finish('本次运行已停止 · 用 /dev-state 查看现场');
+      render?.(true);
       autopilotController = undefined;
       ctx.ui.setStatus('pi-dev-workflow', undefined);
+      if (timeline.data.phases.length) pi.appendEntry(PROGRESS, timeline.data);
     }
   }
 
@@ -1010,6 +1038,7 @@ ${JSON.stringify({
     }
     const created = await projectState(ctx, async (store, cwd) => {
       if (store.task && !terminal(store.task.phase)) throw new Error('当前工作区已有任务。用 /dev-resume 继续');
+      webSessionAnchor(pi, ctx);
       let documents;
       if (options.runMode !== 'manual') {
         try { ({ documents } = await prepareAutopilotScope(cwd, config, options)); }
@@ -1078,6 +1107,13 @@ ${JSON.stringify({
   }
 
   command('dev', '创建持久任务并按 Guided、Auto 或 Manual 运行', (args, ctx) => openWorkflow(parseArgs(args), ctx));
+  command('dev-progress', '回看本会话最近一次自动编排的阶段明细', (args, ctx) => {
+    if (args) throw new Error('用法 /dev-progress');
+    const entry = ctx.sessionManager.getBranch().findLast(row => row.type === 'custom' && row.customType === PROGRESS);
+    if (!entry) return notify(ctx,'本会话还没有已结束的自动编排记录');
+    if (!progressPanel(pi,ctx,entry.data)) notify(ctx,[entry.data.current,
+      ...entry.data.phases.flatMap(phase=>[phase.label,...phase.rows])].join('\n'));
+  });
   for (const kind of ['fix', 'ui', 'review', 'refactor']) {
     command(kind, '运行 /dev 的专用入口', (args, ctx) => openWorkflow({ ...parseArgs(args), task: kind }, ctx));
   }
@@ -1085,6 +1121,23 @@ ${JSON.stringify({
   for (const name of ['dev-state', 'dev-resume']) {
     command(name, '查看或恢复当前工作区的持久任务阶段', async (args, ctx) => {
       if (args && (name!=='dev-state' || !['--audit','--report'].includes(args))) throw new Error('用法 /dev-state [--audit|--report]');
+      if (name === 'dev-state' && !args) {
+        if (!allowedProject(ctx)) throw new Error('请先核对并信任项目');
+        const root = stateRoot(), cwd = await realpath(ctx.cwd);
+        if (!isAbsolute(root)) throw new Error('任务状态目录必须是绝对路径');
+        const snapshot = await observeProject(root, cwd);
+        const state = snapshot.workflow;
+        if (!state) throw new Error(snapshot.status === 'no-task' ? '本工作区还没有 /dev 任务' : '无法读取工作流快照');
+        notify(ctx, [
+          describeTask({id:state.taskId,phase:state.phase,risk:state.risk,rework:state.rework}) + ` · ${state.mode}`,
+          state.state === 'waiting-approval' ? `等待原会话批准 · ${state.awaitingApproval?.kind}` :
+            state.state === 'paused' || state.state === 'stale' ? `未继续运行 · ${state.reason ?? '上次执行中断'}` :
+            state.observation === 'live' ? '正在运行' : '已保存的任务快照',
+          !['accepted','abandoned','blocked'].includes(state.phase) && state.observation !== 'live' ? '/dev-resume 查看下一步' : '',
+          `状态路径 ${join(projectDirectory(root,cwd),'current.json')}`
+        ].filter(Boolean).join('\n'));
+        return;
+      }
       const auto = await projectState(ctx, async store => {
         const task = requireTask(store);
         if (name === 'dev-resume' && ['auto', 'guided'].includes(task.options.runMode) && !terminal(task.phase) && task.phase !== 'blocked') return true;
@@ -1111,7 +1164,10 @@ ${JSON.stringify({
           knowledgeUse:task.knowledgeUse, experienceUse: task.experienceUse?.map(row => row.status === 'used' ? { ...row, status: 'legacy-unverified' } : row), skillSelection: task.skillSelection, debt: task.debt, acceptance: task.acceptance, note: task.note, events: task.events
         }, null, 2));
       });
-      if (auto) await executeAutopilot(ctx, true);
+      if (auto) {
+        webSessionAnchor(pi, ctx);
+        await executeAutopilot(ctx, true);
+      }
     });
   }
 

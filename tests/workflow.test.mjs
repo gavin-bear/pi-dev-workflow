@@ -126,6 +126,20 @@ async function harness(t) {
   };
 }
 
+test('/dev-state reads an active approval snapshot without acquiring or removing its lock', async t => {
+  const h = await harness(t);
+  await h.configure({});
+  await h.run('dev','增加说明');
+  await withProjectState(process.env.PI_DEV_WORKFLOW_STATE_DIR,h.cwd,async store=>{
+    store.task.automation = {observerPid:process.pid,awaitingApproval:{kind:'document-read-extension'}};
+    await store.save();
+    await h.run('dev-state');
+    assert.match(h.messages.at(-1).message,/等待原会话批准 · document-read-extension/);
+    await h.run('dev-resume');
+    assert.match(h.messages.at(-1).message,/项目状态已锁定/);
+  });
+});
+
 test('extension dry-run then Chain calls, task resume and guarded tool lifecycle', async t => {
   const h = await harness(t);
   await h.configure({

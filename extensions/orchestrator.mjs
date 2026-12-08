@@ -109,6 +109,7 @@ export async function runAutopilot(task, io) {
       automation.decision = { phase: task.phase, reason: safeMessage(result.pause?.reason) };
       throw fault('model-pause', automation.decision.reason);
     }
+    io.phaseCompleted?.(phase);
     return result;
   };
   const complete = async () => { automation.inFlight = null; await save(); };

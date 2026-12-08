@@ -217,6 +217,13 @@ export async function runChild(Agent, ctx, options) {
             failure = 'tool-call-limit';
             return failed('Child tool-call limit reached.', failure);
           }
+          const started = Date.now();
+          let ok = false;
+          const report = state => {
+            try { options.toolProgress?.({name:tool.name,state,ms:Date.now()-started}); }
+            catch { /* 进度界面不影响工具执行 */ }
+          };
+          report('started');
           try {
             const combined = toolSignal ? AbortSignal.any([controller.signal, toolSignal]) : controller.signal;
             const result = await tool.execute(id, args, combined, ...rest);
@@ -226,10 +233,13 @@ export async function runChild(Agent, ctx, options) {
               failure ??= ['permission', 'aborted', 'rate-limit', 'provider-error', 'context-limit'].includes(category) ? category : 'tool-error';
               return failed('Child tool execution failed.', failure);
             }
+            ok = true;
             return result;
           } catch (error) {
             failure ??= classify(error);
             return failed('Child tool execution failed.', failure);
+          } finally {
+            report(ok ? 'passed' : 'failed');
           }
         }
       }));

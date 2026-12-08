@@ -69,6 +69,7 @@ export function workflowObservation(task,live=false) {
   const lastGate=(task.acceptance?.verification?.rows ?? task.pending?.rows ?? task.runs?.at(-1)?.rows)?.at(-1);
   const currentGate=live?task.automation?.currentGate:null;
   return {taskId:task.id,projectProfile:task.projectProfile??'unknown',phase:task.phase,mode:task.options?.runMode??'unknown',
+    risk:task.risk,rework:task.rework,
     observation:live?'live':'persisted',execution:task.execution??'unknown',
     state:task.automation?.awaitingApproval && live?'waiting-approval':task.automation?.paused?'paused':
       task.phase==='accepted' && metrics.accepted!==true?'unverified-acceptance':

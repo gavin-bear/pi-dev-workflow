@@ -155,6 +155,8 @@ pi --offline --no-extensions --no-skills --no-context-files \
 
 `/dev-state [--audit]` 查看当前阶段与记录。`/dev-resume` 可在重新打开的 Pi 中定位同一个任务。中断于 verification 时，`/dev-advance` 会重新确认并执行门禁，保留中断前已落盘的记录。证据随 Git 提交和门禁配置签名绑定。审查或沉淀时若提交或门禁签名变化，重新返工并验证。高风险词、显式高风险标记、变化路径或增删内容触发的高风险策略同时要求普通门禁与 `tier:"security"`。Manual 主 Agent 写入高风险路径也必须先确认。快模式、低成本模式与 Single 都走同一验收路径。
 
+Pi Web 中，`/dev` 会在请求授权前保存会话。Guided/Auto 的阶段摘要会写入对话，右侧进度面板可展开查看工具执行结果和经过筛选的门禁诊断；不展示完整命令输出。结束后在原会话运行 `/dev-progress` 可回看最近一次运行的明细。授权必须在原会话处理。可在同一工作区的其他会话用 `/dev-state` 只读查询已保存的状态；`--audit`、`--report` 与恢复命令仍使用项目锁。
+
 任务状态放在 `PI_DEV_WORKFLOW_STATE_DIR` 或 `~/.config/pi-dev-workflow/state/`，按规范项目路径分目录。每项目同时有一个当前任务，已结束任务在下次建任务时归档。任务状态由文件锁和原子替换保护。断电或强制退出若留下 `.lock`，确认没有相关 Pi 或门禁进程运行后，再移除该项目状态目录下的这一份锁；保留任务 JSON 和工作树。状态目录可由 `/dev-state` 获得。若命令因锁无法显示路径，其子目录名是项目 `pwd -P` 字符串（无尾部换行）的 SHA-256。
 
 ## Agent 模式与权限

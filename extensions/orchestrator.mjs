@@ -34,12 +34,12 @@ function failureCategory(error) {
   if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') return 'aborted';
   if (['EACCES', 'EPERM'].includes(error?.code)) return 'permission';
   const categories = ['environment', 'permission', 'budget', 'model-unavailable', 'aborted', 'high-risk', 'in-flight',
-    'invalid-evidence', 'revision-changed', 'review-incomplete', 'model-pause', 'no-progress'];
+    'invalid-evidence', 'revision-changed', 'review-incomplete', 'model-pause', 'no-progress', 'timeout'];
   return [error?.category, error?.kind, error?.code, error?.failure].find(value => categories.includes(value)) ?? 'environment';
 }
 
 function operationalFailure(value) {
-  const categories = ['environment', 'permission', 'budget', 'model-unavailable', 'aborted'];
+  const categories = ['environment', 'permission', 'budget', 'model-unavailable', 'aborted', 'timeout'];
   for (const entry of [value, ...(Array.isArray(value?.rows) ? value.rows : []),
     ...(Array.isArray(value?.results) ? value.results : [])]) {
     const category = [entry?.category, entry?.failure].find(item => categories.includes(item));
@@ -69,6 +69,7 @@ export async function runAutopilot(task, io) {
   automation.attempts ??= {};
   automation.limits ??= {};
   delete automation.limits.maxSteps;
+  delete automation.limits.maxElapsedMs;
   automation.inFlight ??= null;
   automation.paused = false;
   automation.reason = null;
@@ -84,9 +85,6 @@ export async function runAutopilot(task, io) {
   const check = () => {
     if (io.signal?.aborted) throw fault('aborted', 'The operation was cancelled');
     clock();
-    if (automation.limits.maxElapsedMs != null && automation.elapsedMs >= automation.limits.maxElapsedMs) {
-      throw fault('budget', 'The elapsed execution budget is exhausted');
-    }
   };
   const pause = async (reason, detail) => {
     automation.paused = true;
@@ -188,8 +186,6 @@ export async function runAutopilot(task, io) {
     if (mode === 'manual') await pause('manual', 'Continue this task through manual phase commands');
     else if (!['auto', 'guided'].includes(mode)) await pause('invalid-evidence', 'Unknown execution mode');
     else {
-      requireEvidence(automation.limits.maxElapsedMs == null || (Number.isFinite(automation.limits.maxElapsedMs) && automation.limits.maxElapsedMs > 0),
-        'Invalid automation limits');
       if (automation.decision) {
         if (!validDecisionAnswer(io.decisionAnswer)) await pause('model-pause', automation.decision.reason);
         else {

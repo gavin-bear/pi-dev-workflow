@@ -18,7 +18,6 @@ const formalBrowserScript=fileURLToPath(new URL('../scripts/browser-regression-g
 const browserBehaviorScript=fileURLToPath(new URL('../scripts/browser-behavior.mjs',import.meta.url));
 const error = (code, message) => Object.assign(new Error(message), { code });
 const roles = { brief: 'analyst', requirements: 'analyst', design: 'architect', planning: 'planner', development: 'worker', review: 'reviewer' };
-const limitsOf = config => ({ maxDurationMs: 600000, ...config.autopilot });
 const unsettled = record => record.settled === false || record.status === 'running';
 // Agents of this process whose cancellation was never confirmed; they may still be running.
 const activeCalls = new Set();
@@ -213,31 +212,44 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     saving = write.catch(() => {});
     return write;
   };
-  const toolProgress = (phase, role) => ({name,state,ms,args,details}) => {
-    const rawPath = args?.path;
-    const path = typeof rawPath === 'string' && readableFiles().includes(rawPath) && !suspectedSecret.test(rawPath) &&
-      !/[\r\n`]/u.test(rawPath) ? ` · ${rawPath}` : '';
-    const offset = name === 'read_review_file' && Number.isSafeInteger(args?.offset) ? ` · 位置 ${args.offset}` : '';
-    const range = state === 'passed' && name === 'read_review_file' && Number.isSafeInteger(details?.end) && Number.isSafeInteger(details?.offset) ?
-      ` · 返回 ${details.end - details.offset} 字节${details.eof === true ? '，到达文件末尾' : ''}` : '';
-    progress({phase, detail: `${role} · 工具 ${name}${path}${offset} · ${state === 'started' ? '开始' : (state === 'passed' ? '完成' : '失败') + `（${ms} ms）`}${range}`});
+  const toolProgress = (phase, role) => {
+    const invocation = randomUUID();
+    return ({id,name,state,ms,args,details,failure}) => {
+      const rawPath = args?.path;
+      const path = typeof rawPath === 'string' && (readableFiles().includes(rawPath) ||
+        name === 'write_worker_file' && createFiles.includes(rawPath)) && !suspectedSecret.test(rawPath) &&
+        !/[\r\n`]/u.test(rawPath) ? ` · ${rawPath}` : '';
+      const offset = name === 'read_review_file' && Number.isSafeInteger(args?.offset) ? ` · 位置 ${args.offset}` : '';
+      const range = state === 'passed' && name === 'read_review_file' && Number.isSafeInteger(details?.end) && Number.isSafeInteger(details?.offset) ?
+        ` · 返回 ${details.end - details.offset} 字节${details.eof === true ? '，到达文件末尾' : ''}` : '';
+      progress({phase, operation: id ? `${invocation}:${id}` : undefined,
+        detail: `${role} · 工具 ${name}${path}${offset} · ${state === 'started' ? '开始' : (state === 'passed' ? '完成' : '失败') + `（${ms} ms）`}${range}${failure ? ` · ${failure}` : ''}`});
+    };
   };
-  const modelProgress = (phase, role, model) => ({state,request,stopReason,text}) => {
-    const heading = `${role} · 模型 ${modelKey(model)} · 请求 ${request}`;
-    const reason = ({stop:'完成',toolUse:'申请调用工具',length:'达到输出长度',aborted:'已取消',error:'失败'})[stopReason] ?? '无完整返回';
-    const preview = typeof text === 'string' ? text.replace(/\s+/gu, ' ').trim().slice(0, 140) : '';
-    const safe = preview && !suspectedSecret.test(text) && !/Bearer\s+\S+/iu.test(text) && safeNote(preview);
-    const suffix = !preview ? '' : safe ? ` · ${preview}${text.length > 140 ? '…' : ''}` : ' · 内容已隐藏';
-    progress({phase, detail: `${heading} · ${state === 'started' ? '开始' : `返回：${reason}${suffix}`}`});
+  const modelProgress = (phase, role, model) => {
+    const pending = new Map();
+    return ({state,request,stopReason,text}) => {
+      const started = state === 'started';
+      if (started) pending.set(request, {id:randomUUID(), time:Date.now()});
+      const entry = pending.get(request);
+      if (!started) pending.delete(request);
+      const heading = `${role} · 模型 ${modelKey(model)} · 请求 ${request}`;
+      const reason = ({stop:'完成',toolUse:'申请调用工具',length:'达到输出长度',aborted:'已取消',error:'失败',timeout:'单次请求超时'})[stopReason] ?? '无完整返回';
+      const preview = typeof text === 'string' ? text.replace(/\s+/gu, ' ').trim().slice(0, 140) : '';
+      const safe = preview && !suspectedSecret.test(text) && !/Bearer\s+\S+|:\/\/[^\s/@]+:[^\s/@]+@/iu.test(text) && safeNote(preview);
+      const suffix = !preview ? '' : safe ? ` · ${preview}${text.length > 140 ? '…' : ''}` : ' · 内容已隐藏';
+      const elapsed = entry && !started ? `（${Date.now() - entry.time} ms）` : '';
+      progress({phase, operation:entry?.id, detail: `${heading} · ${started ? '开始，等待返回' : `返回：${reason}${elapsed}${suffix}`}`});
+    };
   };
-  const gateProgress = (phase, {name,ok,exitCode,diagnostic,failure}, output) => {
+  const gateProgress = (phase, {name,ok,exitCode,diagnostic,failure,ms}, output) => {
     // 不转录任意 stdout/stderr；只提取测试计数和已有白名单诊断。
     const counts = String(output ?? '').slice(-8192).split(/\r?\n/).flatMap(line => {
       const match = /^# (tests|pass|fail|skipped) (\d{1,7})$/.exec(line);
       return match ? [match[1] + ' ' + match[2]] : [];
     }).slice(-4);
-    progress({phase, detail:[`${name} · ${failure==='aborted' ? '已中断' : `${ok ? '通过' : '失败'} · exit=${exitCode ?? '未知'}`}`,
-      ...counts, diagnostic?.error, ...(diagnostic?.tests ?? []), ...(diagnostic?.locations ?? [])].filter(Boolean).join(' · ')});
+    progress({phase, operation:`gate:${phase}:${name}`, detail:[`${name} · ${failure==='aborted' ? '已中断' : `${ok ? '通过' : '失败'} · exit=${exitCode ?? '未知'}`}`,
+      typeof ms === 'number' ? `${ms} ms` : null, ...counts, diagnostic?.error, ...(diagnostic?.tests ?? []), ...(diagnostic?.locations ?? [])].filter(Boolean).join(' · ')});
   };
   let { documents, files, createFiles, approvedFiles } = await prepareAutopilotScope(cwd, config, task.options, task.documentScope?.documents);
   if (documents && !task.documentScope) {
@@ -249,15 +261,8 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
   const additionalReads = documents ? (task.documentScope.additionalReads ?? []) : [];
   const readableFiles = () => documents ? [...new Set([...documents, ...additionalReads, ...approvedFiles])] : approvedFiles;
   const agentClass = () => Agent ?? loadAgent();
-  const begin = Date.now();
   const automation = task.automation ??= {};
-  const elapsedAtStart = automation.elapsedMs ??= 0;
-  const settings = limitsOf(config);
-  if (!Number.isSafeInteger(settings.maxDurationMs) || settings.maxDurationMs < 1 || settings.maxDurationMs > 3600000) {
-    throw error('configuration', '自动编排时间上限配置无效');
-  }
-  automation.limits ??= {};
-  automation.limits.maxElapsedMs ??= settings.maxDurationMs;
+  const settings = config.autopilot ?? {};
   const pool = eligible(await ctx.modelRegistry.getAvailable(), ctx.scopedModels ?? [], config.allowProviders ?? []);
   task.modelCalls ??= [];
   task.budget ??= { inputTokens: 0, outputTokens: 0, estimatedUsd: 0, reportedKnownUsd: 0, unknownCostCalls: 0, toolCalls: 0 };
@@ -269,14 +274,6 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
   }
   task.context ??= { project: cwd, relevantFiles: files, knowledge: [], source: 'local-git-inventory' };
   const cap = config.autopilot?.budgetUsd ?? config.agentBudgetUsd;
-  // Orchestrator owns elapsedMs; its clock and this runtime's clock overlap, not add.
-  const remainingMs = () => Math.min(automation.limits.maxElapsedMs, settings.maxDurationMs) - Math.max(automation.elapsedMs,
-    elapsedAtStart + Math.max(0, Date.now() - begin));
-  function timeLeft() {
-    const left = remainingMs();
-    if (left <= 0) throw error('budget', '任务累计执行时间已耗尽');
-    return left;
-  }
 
   const selectionReasons = new Map();
   function available(role, excluded = [], requiredCapabilities = []) {
@@ -296,7 +293,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       ...(documents ? { documentMode: true, readFiles: readableFiles().sort() } : {}),
       providers, allowSwarm: !!config.allowSwarm, integration: settings.integration ?? 'review-before-merge',
       protectedBranches: [...new Set(settings.protectedBranches ?? [])].sort() };
-    const limits = { maxDurationMs: settings.maxDurationMs, budgetUsd: cap ?? null,
+    const limits = { budgetUsd: cap ?? null,
       maxParallel: config.swarm?.maxParallel ?? 3, workerTimeoutMs: config.swarm?.timeoutMs ?? 600000 };
     const scopeSignature = digest(policy);
     const signature = digest({ scopeSignature, limits });
@@ -320,7 +317,6 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       if (prior) (task.authorizationHistory ??= []).push(prior);
       task.authorization = { ...policy, signature, scopeSignature, limits, gateSignature: gateSignature(gates),
         initialGateInputs: gateInputs, time: requiresApproval ? now : prior.time, updatedAt: now };
-      automation.limits.maxElapsedMs = settings.maxDurationMs;
       await save();
     }
     if (model && !task.authorization.providers.includes(model.provider)) throw error('permission', 'Provider 未获批准');
@@ -328,18 +324,16 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
   async function accountStart(model, role, phase, policy = rolePolicy(config, role, phase, task.kind)) {
     if (!model) throw error('model-unavailable', '没有满足全部强制约束的原生模型');
     await authorize(model);
-    timeLeft();
     const record = { modelId: model.id, provider: model.provider, selectionReason: selectionReasons.get(role), estimatedCost: null, requestCount: null, tokenUsage: null, result: 'running', role, phase, ponytail: { role: policy.role, level: policy.level }, model: modelKey(model), thinking: thinking(model, role), estimateUsd: cap === undefined ? null : 0,
       status: 'running', started: new Date().toISOString(), settled: false,
       ownerPid: process.pid, callId: randomUUID() };
     task.modelCalls.push(record);
-    progress({phase,role,model:record.model,thinking:record.thinking});
+    progress({phase,role,model:record.model,thinking:record.thinking,operation:record.callId});
     await save();
     return record;
   }
   const requestBudget = record => cap === undefined ? undefined : {
     async reserve(model, maxOutput) {
-      timeLeft();
       const prices = [model.cost?.input, model.cost?.output, model.cost?.cacheRead, model.cost?.cacheWrite];
       const known = prices.every(p => Number.isFinite(p) && p >= 0) && Number.isSafeInteger(model.contextWindow) && model.contextWindow > 0;
       const estimate = known ? (model.contextWindow * Math.max(prices[0], prices[2], prices[3]) + maxOutput * prices[1]) / 1e6 : NaN;
@@ -376,6 +370,8 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     if (settled) activeCalls.delete(record.callId);
     Object.assign(record, { result: result.ok ? 'complete' : result.failure ?? 'failed', requestCount: result.requests ?? null, tokenUsage: result.usage ?? null, status: result.ok ? 'complete' : 'failed', failure: result.failure, settled,
       requests: result.requests, toolCalls, usage: result.usage, ended: new Date().toISOString() });
+    const count = value => Number.isFinite(value) ? value : '未采集';
+    progress({phase:record.phase, operation:record.callId, detail: `${record.role} · ${record.model} · ${result.ok ? '完成' : result.failure === 'aborted' ? '已取消' : `失败（${result.failure ?? '原因未知'}）`} · ${Date.parse(record.ended) - Date.parse(record.started)} ms · 请求 ${count(result.requests)} · Token 输入 ${count(result.usage?.input)} / 输出 ${count(result.usage?.output)}${settled ? '' : ' · 停止未确认'}`});
     task.budget.inputTokens += result.usage?.input ?? 0;
     task.budget.outputTokens += result.usage?.output ?? 0;
     task.budget.toolCalls += toolCalls;
@@ -407,7 +403,6 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       await save();
       return undefined;
     }
-    timeLeft();
     if (!await confirm('browser-exploration',{...entry,runtime,scope:'Task-owned loopback server, approved static HTML only. Redacted snapshots may go to the listed model. Screenshots stay local.'})) {
       chosen.push({...entry,state:'denied',reason:'operator-denied'});
       await save();
@@ -455,7 +450,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       for (const item of expressions) {
         (task.experienceUse ??= []).push({id:item.id,contentHash:digest(item.text),status:'loaded',phase,callId:record.callId,time:new Date().toISOString()});
       }
-      const timeoutMs = Math.min(75000, timeLeft());
+      const timeoutMs = 75000;
       activeCalls.add(record.callId);
       const result = await runChild(await agentClass(), ctx, {
         model, thinking: thinking(model, role), tools:browser?[...tools,browser.tool]:tools, signal, maxOutput: 2048, maxText: 12000,
@@ -486,7 +481,6 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       }
       await save();
       if (result.ok) {
-        timeLeft();
         try { return JSON.parse(result.text.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')); }
         catch { throw Object.assign(error('invalid-evidence', '模型未返回可验证的阶段 JSON'), { artifactHash: digest(result.text) }); }
       }
@@ -636,13 +630,13 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
         for (const r of records) await accountEnd(r,{ok:false,failure:'not-started',requests:0,usage:{costKnown:true,cost:0}});
         throw cause;
       }
-      const git = async (dir,args,{signal}={}) => (await runTaskProcess('git',['-c','core.fsmonitor=false',...args],{cwd:dir,signal,timeout:Math.min(30000,timeLeft()),maxBuffer:4*1024*1024,onUnconfirmed})).stdout;
+      const git = async (dir,args,{signal}={}) => (await runTaskProcess('git',['-c','core.fsmonitor=false',...args],{cwd:dir,signal,timeout:30000,maxBuffer:4*1024*1024,onUnconfirmed})).stdout;
       task.execution = mode;
       let integrationSignature;
       for (const r of records) activeCalls.add(r.callId);
       run = await swarmRun({ Agent: await agentClass(), ctx, cwd, root:worktreeRoot, base, chain, models, gates, git, signal,
         jobs:jobs.map(job => ({...job,task:job.objective,files:[...job.writeFiles,...job.createFiles]})),
-        maxParallel:config.swarm?.maxParallel ?? 3, timeoutMs:Math.min(config.swarm?.timeoutMs ?? 600000,timeLeft()),
+        maxParallel:config.swarm?.maxParallel ?? 3, timeoutMs:config.swarm?.timeoutMs ?? 600000,
         policies:workerPolicies, workerBrowsers,
         workerLimits:records.map((r,i)=>({skills:workerSkills[i].map(({name,content,version})=>({name,content,version})),role:r.role,selectionReason:r.selectionReason,estimatedCost:r.estimatedCost,thinking:r.thinking,unlimitedCalls:true,requestBudget:requestBudget(r),toolProgress:toolProgress('development',r.role),modelProgress:modelProgress('development',r.role,models[i]),stopRepeatedReads:true})),
         async save(value) {
@@ -660,10 +654,10 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
           if (!await confirm('integration-gates',{git:approval.head,fingerprint:approval.signature,commands:checks.map(g=>g.argv)})) throw error('permission','集成门禁授权被拒绝');
           const rows = [];
           for (const gate of checks) {
-            progress({phase:'integration',gate:gate.name});
+            progress({phase:'integration',gate:gate.name,operation:`gate:integration:${gate.name}`,detail:`门禁 ${gate.name} · 开始\n${JSON.stringify(gate.argv)}`});
             if ((await gateApproval(dir,checks)).signature !== approval.signature) throw error('revision-changed','集成测试输入变化');
             let output;
-            try { ({stdout:output} = await runTaskProcess(gate.argv[0],gate.argv.slice(1),{cwd:dir,signal,timeout:Math.min(120000,timeLeft()),maxBuffer:1024*1024,onUnconfirmed}));
+            try { ({stdout:output} = await runTaskProcess(gate.argv[0],gate.argv.slice(1),{cwd:dir,signal,timeout:120000,maxBuffer:1024*1024,onUnconfirmed}));
               rows.push({name:gate.name,ok:true,exitCode:0}); }
             catch (cause) { rows.push({name:gate.name,ok:false,exitCode:Number.isInteger(cause.code)?cause.code:null,diagnostic:gateDiagnostic(cause,approvedFiles,dir)}); output=cause.stdout; }
             gateProgress('integration',rows.at(-1),output);
@@ -754,7 +748,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
           { policy: policy.text, diff: current.diff, deletedFiles: current.deletedFiles, baselineFiles: current.originalContents, signal, jobEvidence,
             skills: skills.map(({ name, content, version }) => ({ name, content, version })),
             timeoutMs: 75000, unlimitedCalls:true, requestBudget:requestBudget(entry), toolProgress:toolProgress('review',role), modelProgress:modelProgress('review',role,model),
-            stopRepeatedReads:true, deadlineMs: Date.now() + timeLeft() });
+            stopRepeatedReads:true });
         await accountEnd(entry, result);
         recordSkillUse(skills, 'review', role, result);
         if (!result.ok && !result.batches?.some(batch => batch.verdict === 'BLOCK') &&
@@ -909,7 +903,6 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     },
     async verify() {
       await prepareDevelopment();
-      timeLeft();
       if (capabilities) browserContract(capabilities,task,gates);
       gateRequirements(task, gates);
       await authorize();
@@ -921,7 +914,6 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       const detail = { commands: gates.map(({ name, argv }) => ({ name, argv })), git: before.commit,
         diffHash: before.diffHash, fingerprint: approval.signature, executables: approval.executables, changedFiles: changed.slice(0, 80),
         changedFileCount: changed.length, boundary: '每轮单独确认。请核对会执行的项目脚本、依赖及实际修改，包括忽略文件与外部程序。' };
-      timeLeft();
       if (!await confirm('gate-execution', detail)) throw error('permission', '该版本的门禁执行未获批准');
       const requireSameInputs = async () => {
         if (approval.signature !== (await gateApproval(cwd, gates)).signature) {
@@ -934,9 +926,9 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       task.pending = { taskId: task.id, commit: before.commit, diffHash: before.diffHash, rows };
       await save();
       for (const gate of gates) {
-        progress({phase:'verification',gate:gate.name});
+        progress({phase:'verification',gate:gate.name,operation:`gate:verification:${gate.name}`,detail:`门禁 ${gate.name} · 开始\n${JSON.stringify(gate.argv)}`});
         if (signal?.aborted) throw error('aborted', '验证已中断');
-        const timeout = Math.min(120000, timeLeft());
+        const timeout = 120000;
         const started = Date.now();
         await requireSameInputs();
         let exitCode = 0, failure, failureSummary, diagnostic, output;
@@ -946,7 +938,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
           exitCode = cause.name !== 'AbortError' && Number.isInteger(cause.code) ? cause.code : null;
           const browserUnavailable=exitCode===2 && [formalBrowserScript,browserBehaviorScript].includes(gate.argv[1]);
           failure = cause.code === 'ENOENT' || browserUnavailable ? 'environment' : cause.name === 'AbortError' ? 'aborted' :
-            remainingMs() <= 0 || (cause.code === 'ETIMEDOUT' && timeout < 120000) ? 'budget' : exitCode !== null ? 'test-failure' : 'environment';
+            cause.code === 'ETIMEDOUT' ? 'timeout' : exitCode !== null ? 'test-failure' : 'environment';
           failureSummary = `${failure}; exit=${exitCode ?? 'unknown'}`;
           diagnostic = gateDiagnostic(cause, approvedFiles, cwd);
         }
@@ -954,13 +946,11 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
           failure, failureSummary, diagnostic, executionSignature: approval.signature, ms: Date.now() - started });
         gateProgress('verification',rows.at(-1),output);
         await save();
-        if (['environment', 'aborted', 'budget'].includes(failure)) throw error(failure, '门禁环境不可用、已取消或预算耗尽，未将未执行检查视为通过');
+        if (['environment', 'aborted', 'timeout'].includes(failure)) throw error(failure, '门禁环境不可用、已取消或单次执行超时，未将未执行检查视为通过');
         await requireSameInputs();
-        timeLeft();
         if (failure) break;
       }
       const after = await captureRevision(cwd, task.baseline);
-      timeLeft();
       delete task.pending;
       return { before, after, gates, rows };
     },

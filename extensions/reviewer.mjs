@@ -238,7 +238,7 @@ export async function runChild(Agent, ctx, options) {
           const started = Date.now();
           let ok = false, resultDetails;
           const report = state => {
-            try { options.toolProgress?.({name:tool.name,state,ms:Date.now()-started,args,details:resultDetails}); }
+            try { options.toolProgress?.({id,name:tool.name,state,ms:Date.now()-started,args,details:resultDetails,failure:state === 'failed' ? failure : undefined}); }
             catch { /* 进度界面不影响工具执行 */ }
           };
           report('started');

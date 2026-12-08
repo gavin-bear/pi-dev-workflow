@@ -340,10 +340,17 @@ test('progress includes model and tool summaries without raw file contents or de
     return input.phase === 'design' ? { detail: 'Bearer this-value-must-not-be-printed' } : artifact;
   });
   const rows = [];
-  const io = await f.open(f.task, { progress: row => rows.push(row.detail) });
+  const io = await f.open(f.task, { progress: row => rows.push(row) });
   await io.generate('requirements');
   await io.generate('design');
-  const trace = rows.filter(Boolean).join('\n');
+  const trace = rows.map(row => row.detail).filter(Boolean).join('\n');
+  const toolStart = rows.find(row => row.detail?.includes('位置 0 · 开始'));
+  const toolEnd = rows.find(row => row.detail?.includes('返回 9 字节'));
+  const requestStart = rows.find(row => row.detail?.includes('请求 1 · 开始'));
+  const requestEnd = rows.find(row => row.detail?.includes('返回：完成'));
+  assert.ok(toolStart.operation && requestStart.operation);
+  assert.equal(toolStart.operation, toolEnd.operation);
+  assert.equal(requestStart.operation, requestEnd.operation);
   assert.match(trace, /模型 .*请求 1 · 开始/);
   assert.match(trace, /返回：完成.*Label only/);
   assert.match(trace, /工具 read_review_file · app\.txt · 位置 0 · 开始/);
@@ -463,46 +470,22 @@ test('review reserves one request at worst-case context-window pricing before Pr
   assert.equal(f.task.budget.unknownCostCalls, 0);
 });
 
-test('elapsed execution survives resume and is not counted twice as orchestrator updates it', async t => {
+test('restored task and legacy configuration do not limit further Provider requests by time', async t => {
   const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 1000 } });
-  f.task.automation = { elapsedMs: 400 };
-  t.mock.timers.enable({ apis: ['Date'], now: 10000 });
-  const io = await f.open();
-  t.mock.timers.tick(400);
-  f.task.automation.elapsedMs = 800; // The orchestrator accounted the same 400ms.
-  await io.generate('requirements');
-  assert.equal(f.task.automation.limits?.maxElapsedMs, 1000);
-  const restored = await f.saved();
-  const resumed = await f.open(restored);
-  t.mock.timers.tick(201);
-  await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
-  assert.equal(f.sent, 1);
+  f.task.automation = { elapsedMs: 900000, limits: { maxElapsedMs: 1000 }, paused: true, reason: 'budget' };
+  await (await f.open()).generate('requirements');
+  await (await f.open(await f.saved())).generate('requirements');
+  assert.equal(f.sent, 2);
+  assert.equal(f.task.authorization.limits.maxDurationMs, undefined);
 });
 
-test('configured elapsed budget pauses the real orchestrator even without model work', async t => {
-  const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 100 } });
-  f.task.automation = { elapsedMs: 100 };
-  await runAutopilot(f.task, await f.open());
-  assert.equal(f.task.automation.reason, 'budget');
-  assert.equal(f.sent, 0);
-});
-
-test('verification refuses to launch a gate after the cumulative time budget', async t => {
-  const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 1000 } });
-  f.task.automation = { elapsedMs: 1000 };
-  f.gates[0].argv[2] = "require('node:fs').writeFileSync('gate-ran.txt', 'ran')";
-  await assert.rejects((await f.open()).verify(), { code: 'budget' });
-  await assert.rejects(readFile(join(f.cwd, 'gate-ran.txt')), { code: 'ENOENT' });
-});
-
-test('a real gate timeout is bounded by remaining cumulative execution time', async t => {
-  const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 2000 } });
-  f.task.automation = { elapsedMs: 1500 };
-  f.gates[0].argv[2] = "require('node:fs').writeFileSync('started.txt', 'started'); setTimeout(() => require('node:fs').writeFileSync('late.txt', 'late'), 1500)";
-  await assert.rejects((await f.open()).verify(), { code: 'budget' });
-  assert.equal(await readFile(join(f.cwd, 'started.txt'), 'utf8'), 'started');
-  assert.equal(f.task.pending.rows[0].failure, 'budget');
-  await assert.rejects(readFile(join(f.cwd, 'late.txt')), { code: 'ENOENT' });
+test('verification still executes its approved gate after an old cumulative time limit', async t => {
+  const f = await budgetFixture(t, () => artifact, { autopilot: { maxDurationMs: 1 } });
+  f.task.automation = { elapsedMs: 900000, limits: { maxElapsedMs: 1 } };
+  f.gates[0].argv[2] = "console.log('verification reached')";
+  const verified = await (await f.open()).verify();
+  assert.equal(verified.rows[0].ok, true);
+  assert.equal(verified.rows[0].exitCode, 0);
 });
 
 test('multiple requests per stage complete the real seven-phase happy path', async t => {

@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { taskMetrics } from './evaluation.mjs';
 import { projectDirectory } from './engine.mjs';
 import { readBoundedFile } from './revision.mjs';
+import { legacyTimePause } from './conversation.mjs';
 
 const exec=promisify(execFile);
 export async function herdrHealth(env=process.env,projects=[]) {
@@ -74,7 +75,9 @@ export function workflowObservation(task,live=false) {
     state:task.automation?.stopUnconfirmed?'stop-unconfirmed':task.automation?.awaitingApproval && live?'waiting-approval':task.automation?.paused?'paused':
       task.phase==='accepted' && metrics.accepted!==true?'unverified-acceptance':
         task.automation?.inFlight && !live && !['accepted','abandoned'].includes(task.phase)?'stale':task.phase,
-    reason:task.automation?.reason??null, awaitingApproval:live?task.automation?.awaitingApproval:null,
+    reason:task.automation?.reason??null,
+    legacyTimePause: legacyTimePause(task.automation),
+    awaitingApproval:live?task.automation?.awaitingApproval:null,
     accepted:metrics.accepted,modelCalls:metrics.modelCalls,ledger:metrics.ledger,
     budget:{limits:task.authorization?.limits??null,used:task.budget??null},reportedCost:metrics.reportedCost,
     gate:currentGate ?? lastGate?.name,gateExitCode:lastGate?.exitCode,

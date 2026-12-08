@@ -19,7 +19,6 @@
     "roles": {}
   },
   "autopilot": {
-    "maxDurationMs": 600000,
     "integration": "review-before-merge",
     "protectedBranches": [],
     "scopes": {}

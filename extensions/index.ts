@@ -1,5 +1,6 @@
 import { herdrHealth, observeProject, workflowObservation } from './observer.mjs';
 import { bindWebStop, chatPromptTitle, createProgress, phaseLabel, PROGRESS, webSessionAnchor } from './progress.mjs';
+import { CONVERSATION, hasWorkflowCards, legacyTimePause, transcriptText, workflowConversation } from './conversation.mjs';
 import { runTaskProcess } from './task-process.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -246,11 +247,18 @@ export default function devWorkflow(pi) {
   let commandBusy = false;
   let active;
   let autopilotController;
+  const cards = workflowConversation(pi);
+  pi.on('context', event => ({ messages: event.messages.filter(message =>
+    !(message.role === 'custom' && message.customType === CONVERSATION)) }));
   const notify = (ctx, message, level = 'info') => ctx.ui.notify(message, level);
   const allowedProject = ctx => ctx.isProjectTrusted();
   const confirm = async (ctx, title, description) => {
     const signal = autopilotController?.signal;
     signal?.throwIfAborted();
+    if (ctx.hasUI && hasWorkflowCards()) {
+      webSessionAnchor(ctx, '工程工作流 · 人工确认');
+      return cards.approve(ctx, title, description, signal);
+    }
     const ok = ctx.hasUI && await ctx.ui.confirm(chatPromptTitle(title, 'chat-confirm'), description, signal ? {signal} : undefined);
     signal?.throwIfAborted();
     return ok;
@@ -871,16 +879,25 @@ ${JSON.stringify({
     const config = await configuration();
     const { runAutopilot, validDecisionAnswer } = await import('./orchestrator.mjs');
     const timeline = createProgress();
-    const detailProgress = text => timeline.detail(suspectedSecret.test(text) ? '操作明细含疑似敏感内容，已隐藏' : text.slice(0,240));
-    const show = (phase, text, options = { announce: false, separate: false }) => {
+    const runId = randomUUID();
+    const detailProgress = (text, operation = undefined) => {
+      timeline.detail(transcriptText(text, 240));
+      const current = timeline.data.phases.at(-1);
+      if (current) cards.post('progress', current.label, text, { runId, group: current.id, operation });
+    };
+    const show = (phase, text, options = { announce: false, separate: false }, artifact = '') => {
       timeline.start(phase, text, options.separate);
-      if (options.announce) say(ctx,text);
+      if (hasWorkflowCards()) {
+        const current = timeline.data.phases.at(-1);
+        cards.post('progress', current.label, [text, artifact].filter(Boolean).join('\n'), { runId, group: current.id });
+      } else if (options.announce) say(ctx,text);
     };
     const askDecision = async task => {
       const question = task.automation?.decision?.reason;
       if (!question || !ctx.hasUI) return undefined;
       const title = '需要你的业务决定\n\n' + question;
       const prompt = '请逐项回复具体选择或规则，不要只回复「继续」。';
+      if (hasWorkflowCards()) return cards.decision(ctx, title, prompt, signal, validDecisionAnswer);
       for (;;) {
         const answer = await ctx.ui.input(chatPromptTitle(title, 'chat-decision'), prompt, {signal});
         signal.throwIfAborted();
@@ -932,7 +949,7 @@ ${JSON.stringify({
             try {
               const approved = await confirm(ctx,label,JSON.stringify(detail, null, 2));
               signal.throwIfAborted();
-              show(task.phase, `${label} · ${approved ? '已批准' : '未批准'}`, {announce:true});
+              if (!hasWorkflowCards()) show(task.phase, `${label} · ${approved ? '已批准' : '未批准'}`, {announce:true});
               return approved;
             } finally {delete task.automation.awaitingApproval;await store.save();}
           },
@@ -941,14 +958,18 @@ ${JSON.stringify({
             ctx.ui.setStatus('pi-dev-workflow', text);
             show(phase, text, {announce:true,separate:true});
           },
-          phaseCompleted: phase => show(phase, `${phaseLabel(phase)} · 本步执行结束`, {announce:true,separate:false}),
-          progress: ({phase,role,model,thinking,gate,detail})=>{
-            if (detail) { detailProgress(detail); return; }
+          phaseCompleted: phase => {
+            const artifact = phase === 'brief' ? { 需求:task.outputs.requirements, 设计:task.outputs.design, 计划:task.outputs.planning } : task.outputs[phase];
+            show(phase, `${phaseLabel(phase)} · 本步执行结束`, {announce:true,separate:false},
+              artifact ? transcriptText(JSON.stringify(artifact, null, 2), 2400) : '');
+          },
+          progress: ({phase,role,model,thinking,gate,detail,operation})=>{
+            if (detail) { detailProgress(detail, operation); return; }
             task.automation.currentGate=gate;
             const text = gate ? `${phaseLabel(phase)} · 运行门禁 ${gate}` :
               `${phaseLabel(phase)} · ${role} · ${model} · Thinking ${thinking}`;
             ctx.ui.setStatus('pi-dev-workflow', text);
-            detailProgress(text);
+            detailProgress(text, operation);
           },
           status: current => {
             ctx.ui.setStatus('pi-dev-workflow', `${current.options.runMode} · ${current.phase} · ${current.risk ? '高风险' : '常规'} · 已记录 Provider 请求 ${callMetrics(current.modelCalls).ledger?.observedRequests ?? 'unknown'}`);
@@ -1015,8 +1036,23 @@ ${JSON.stringify({
             (task.automation.reason === 'budget' ? ` · ${task.automation.detail} · 请先排除预算阻塞，或用 dev 拆分任务` :
               task.automation.reason === 'no-progress' ? ` · ${task.automation.detail}` : ' · 直接说「继续」或用 dev 开新任务') : '');
         timeline.finish(summary);
-        notify(ctx, summary);
-        if (ctx.hasUI) chat(summary);
+        if (hasWorkflowCards()) {
+          const reason = task.automation?.reason;
+          const paused = task.automation?.paused;
+          const canResume = paused && !task.automation.stopUnconfirmed && !terminal(task.phase) &&
+            task.phase !== 'blocked' && !['budget','no-progress','permission','browser-contract-conflict','model-pause'].includes(reason);
+          const reasonLabel = { aborted:'执行已中断，现场已保存，未执行后续步骤', budget:'费用预算不足或模型用量无法核对',
+            permission:'所需授权未完成', 'no-progress':'重复执行未取得进展', timeout:'单次执行超时', 'model-pause':'需要业务决定' }[reason];
+          const title = `${phaseLabel(task.phase)} · 任务 ${task.id.slice(0,8)} · ${task.phase === 'accepted' ? '已验收' : paused ? '已暂停' : '本次运行已结束'}`;
+          cards.post('result', title, task.automation?.stopUnconfirmed ? '停止未确认，暂不能继续或替换任务。' :
+            paused ? [reasonLabel, task.automation.detail].filter(Boolean).join('\n') || '请查看上方执行明细。' :
+            [finish.replace(/^ · /u, ''), ...(task.acceptance?.files ?? []),
+              ...(task.acceptance?.verification?.rows ?? []).map(row => `${row.name}：${row.ok ? '通过' : '未通过'}`)].filter(Boolean).join('\n'),
+            { runId, taskId: task.id, canResume: !!canResume });
+        } else {
+          notify(ctx, summary);
+          if (ctx.hasUI) chat(summary);
+        }
         if (io.separateBriefing && task.automation?.paused && task.automation.reason === 'permission') {
           pi.sendMessage({ customType: 'pi-dev-workflow/scope-block', display: true,
             content: `${describeTask(task)}\n\n${task.automation.detail}\n\n请核对范围后直接说「继续」。` }, { triggerTurn: false });
@@ -1080,7 +1116,7 @@ ${JSON.stringify({
       scheduling: '实际实施默认 Single。Swarm 需要已批准且文件所有权互斥的任务规划。', model: modelKey(model),
       ponytail: { enabled: config.ponytail?.enabled !== false, review: rolePolicy(config, 'reviewer', 'review', plan.kind).level },
       thinking: model?.reasoning ? options.thinking ?? 'medium' : 'off', skills: previewSkills,
-      budget: { maxUsd:config.autopilot?.budgetUsd ?? config.agentBudgetUsd ?? null, maxDurationMs:config.autopilot?.maxDurationMs ?? 600000, callCounts: 'tracked, not capped' },
+      budget: { maxUsd:config.autopilot?.budgetUsd ?? config.agentBudgetUsd ?? null, callCounts: 'tracked, not capped' },
       permissions: config.autopilot?.scopes?.[cwd] ?? '待授权的项目文件范围；无 Bash、网络或状态文件工具',
       approvals: ['文件及 Provider 与门禁', ...(config.allowSwarm && !options.single ? ['工作项、写入范围、模型与快进集成','隔离集成门禁','主工作区正式门禁'] : []), ...(mode === 'guided' ? ['需求', '实施计划'] : []), ...(plan.risk ? ['高风险实施', '安全审查'] : [])],
       gates: gatesFor(config, cwd), requestedBrowserGate:options.requiredBrowser ?? null, knowledgeScope: config.obsidian ? '仅当前项目明确批准的范围' : '未配置',
@@ -1098,7 +1134,7 @@ ${JSON.stringify({
       throw new Error('当前工作区还有未停止的任务，请先停止或结束该任务');
     }
   }
-  async function resumeConversation(args, ctx) {
+  async function resumeConversation(args, ctx, fromCard = false) {
     await managedRun(ctx, async controller => {
       let selected;
       await projectState(ctx, async (store,cwd) => {
@@ -1114,6 +1150,12 @@ ${JSON.stringify({
           return;
         }
         selected = matching[0];
+        if (fromCard && (current?.id !== selected.id || !selected.automation?.paused || selected.phase === 'blocked' ||
+            selected.automation.stopUnconfirmed || (!legacyTimePause(selected.automation) && ['budget','no-progress','permission','browser-contract-conflict','model-pause'].includes(selected.automation.reason)))) {
+          selected = undefined;
+          say(ctx, '这张卡片对应的任务目前不可直接恢复，请查看当前任务状态。');
+          return;
+        }
         if (current?.id !== selected.id) {
           await ensureTaskCanBeReplaced(store);
           if (await readGit(cwd,['status','--porcelain=v1','-z','--untracked-files=all'])) throw new Error('恢复历史任务前，工作区必须没有未提交改动');
@@ -1267,6 +1309,10 @@ ${JSON.stringify({
 
   for (const name of ['dev-state', 'dev-resume']) {
     command(name, '查看或恢复当前工作区的持久任务阶段', async (args, ctx, respond) => {
+      if (name === 'dev-resume' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(args)) {
+        if (!allowedProject(ctx)) throw new Error('请先核对并信任项目');
+        return resumeConversation(args, ctx, true);
+      }
       if (args && (name!=='dev-state' || !['--audit','--report'].includes(args))) throw new Error('用法 /dev-state [--audit|--report]');
       if (name === 'dev-state' && !args) {
         if (!allowedProject(ctx)) throw new Error('请先核对并信任项目');
@@ -1275,6 +1321,19 @@ ${JSON.stringify({
         const snapshot = await observeProject(root, cwd);
         const state = snapshot.workflow;
         if (!state) throw new Error(snapshot.status === 'no-task' ? '本工作区还没有 /dev 任务' : '无法读取工作流快照');
+        if (hasWorkflowCards() && ['paused', 'stop-unconfirmed'].includes(state.state) && state.observation !== 'live') {
+          webSessionAnchor(ctx, '/dev-state');
+          const canResume = state.state === 'paused' && ['auto','guided'].includes(state.mode) && !terminal(state.phase) &&
+            state.phase !== 'blocked' && (state.legacyTimePause || !['budget','no-progress','permission','browser-contract-conflict','model-pause'].includes(state.reason));
+          const detail = state.state === 'stop-unconfirmed' ? '停止未确认，暂不能继续或替换任务。' :
+            state.legacyTimePause ? '旧版累计时间限制已取消，可以从原阶段继续。费用预算和授权规则不变。' :
+            ({ aborted:'执行已中断，现场已保存。', budget:'请先排查费用预算或模型用量，再从原阶段恢复。',
+              'no-progress':'请先调整任务输入或模型，再尝试恢复。', permission:'请先核对所需权限或文件范围。',
+              'model-pause':'有待回答的业务问题，请查看上方对话。', 'browser-contract-conflict':'请先修复浏览器门禁配置。' }[state.reason] ?? '现场已保存，请查看上方执行明细。');
+          cards.post('result', `${phaseLabel(state.phase)} · 任务 ${state.taskId.slice(0,8)} · 已暂停`, detail,
+            { taskId:state.taskId, canResume:!!canResume });
+          return;
+        }
         respond(ctx, [
           describeTask({id:state.taskId,phase:state.phase,risk:state.risk,rework:state.rework}) + ` · ${state.mode}`,
           state.state === 'waiting-approval' ? `等待原会话批准 · ${state.awaitingApproval?.kind}` :

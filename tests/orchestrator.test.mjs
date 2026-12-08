@@ -501,14 +501,13 @@ test('failed acceptance save restores learning and preserves the task for resume
   assert.equal((await f.saved()).phase, 'learning');
 });
 
-// Catches spinning when a clock budget has been consumed before any side effect.
-test('elapsed budget pauses before automatic side effects', async t => {
+test('an older task paused on elapsed time resumes at its existing phase', async t => {
   const f = await fixture(t);
-  f.task.automation = { elapsedMs: 100, limits: { maxElapsedMs: 100 } };
+  f.task.automation = { paused:true, reason:'budget', elapsedMs: 600000, limits: { maxElapsedMs: 600000 } };
   await runAutopilot(f.task, f.io);
-  assert.equal(f.task.phase, 'requirements');
-  assert.equal(f.task.automation.reason, 'budget');
-  assert.equal(f.calls.length, 0);
+  assert.equal(f.task.phase, 'accepted');
+  assert.ok(f.task.automation.elapsedMs >= 600000);
+  assert.equal(f.task.automation.limits.maxElapsedMs, undefined);
 });
 
 // Catches discarding the actual independent review that enabled learning resume.

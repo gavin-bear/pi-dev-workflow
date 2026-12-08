@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { safeNote } from './core.mjs';
+import { taskProcessScope, stopTaskScope } from './task-process.mjs';
 import { suspectedSecret } from './reviewer.mjs';
 import { digest, readBoundedFile } from './revision.mjs';
 import { chromeIdentity, installedTree } from './regression.mjs';
@@ -53,20 +54,23 @@ export function validBrowserOperation(input, files) {
   return true;
 }
 
-export function createBrowserExploration({cwd,files,runtime,observe,artifacts}) {
+export function createBrowserExploration({cwd,files,runtime,observe,artifacts,signal:runSignal,onUnconfirmed}) {
   let server, directory, env, session, origin, file, servedHash, pagePath, pageHtml, opened=false, calls=0, running;
   let disposed=false, ready=false, attemptedOpen=false, refs=new Set();
+  const scope = taskProcessScope();
   const call=async (args,options={})=>{
     if (digest(await explorationRuntime(runtime.chrome))!==digest(runtime)) throw new Error('Approved browser runtime changed');
+    options.signal?.throwIfAborted();
     return exec(process.execPath,[executable,'-s='+session,...args],{
       cwd:directory,env,timeout:options.timeout ?? 11000,maxBuffer:96*1024,signal:options.signal
     });
   };
-  async function setup() {
+  async function setup(signal) {
+    signal?.throwIfAborted();
     directory=await realpath(await mkdtemp(join(process.platform==='darwin'?'/tmp':tmpdir(),'pdw-ui-')));
     session='dev-'+randomUUID().slice(0,12);
     env={HOME:directory,TMPDIR:directory,PATH:dirname(process.execPath)+':/usr/bin:/bin',XDG_CACHE_HOME:directory,
-      PWTEST_SOCKETS_DIR:join(directory,'s'),CI:'1',NO_UPDATE_NOTIFIER:'1'};
+      PWTEST_SOCKETS_DIR:join(directory,'s'),CI:'1',NO_UPDATE_NOTIFIER:'1',...scope.env};
     server=createServer((req,res)=>{
       if (req.method==='GET' && req.url==='/favicon.ico') { res.writeHead(204).end(); return; }
       if (req.method!=='GET' || !pagePath || req.url!==pagePath) { res.writeHead(404).end(); return; }
@@ -82,7 +86,8 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts}) 
       launchOptions:{executablePath:runtime.chrome,chromiumSandbox:true,args:[
         '--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--disable-background-networking'
       ]},contextOptions:{serviceWorkers:'block',acceptDownloads:false}},network:{allowedOrigins:[origin]},outputMode:'stdout',imageResponses:'omit',filePaths:'relative'}));
-    const version=await call(['--version']);
+    signal?.throwIfAborted();
+    const version=await call(['--version'],{signal});
     if (version.stdout.trim()!==cliVersion) throw new Error('Unexpected CLI version');
     ready=true;
   }
@@ -92,7 +97,7 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts}) 
     let state='failed', result='Browser operation failed. Inspect the task browser status.';
     try {
       signal?.throwIfAborted();
-      if (!directory) await setup();
+      if (!directory) await setup(signal);
       if (!ready) throw new Error('Browser initialization failed');
       signal?.throwIfAborted();
       const options={signal};
@@ -178,20 +183,23 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts}) 
           return reply('Browser operation refused by scope, cancellation or call limit.');
         }
         calls++;
-        running=execute(input,signal);
+        const combined=signal && runSignal ? AbortSignal.any([signal,runSignal]) : signal ?? runSignal;
+        running=execute(input,combined);
         try { return await running; } finally { running=undefined; }
       }},
     async close() {
       disposed=true;
       await running?.catch(()=>{});
       if (!directory) return;
-      const closed=!attemptedOpen || await call(['close'],{timeout:6000}).then(()=>true,()=>false);
+      let closed=!attemptedOpen || await call(['close'],{timeout:6000}).then(result=>!/(?:### Error|^Error:)/m.test(result.stdout),()=>false);
+      try { await stopTaskScope(scope); } catch { closed=false; }
       if (server) {
         server.closeAllConnections();
         await new Promise(resolve=>server.close(resolve));
       }
-      await rm(directory,{recursive:true,force:true});
-      if (calls) await observe({action:'close',state:closed?'closed':'idle-timeout-fallback'});
+      if (closed) await rm(directory,{recursive:true,force:true});
+      else onUnconfirmed?.();
+      if (calls) await observe({action:'close',state:closed?'closed':'unconfirmed'});
     }
   };
 }

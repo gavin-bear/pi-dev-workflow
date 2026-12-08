@@ -1,9 +1,8 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, lstat, mkdir, open, readdir, realpath, stat } from 'node:fs/promises';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { runTaskProcess } from './task-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { browserContract, browserFiles, chooseModel, effectiveThinking, eligible, modelKey, proposedRisk, raiseRisk, resolveSafeTarget, riskSignals, safeNote, safeTarget, validProjectFile } from './core.mjs';
 import { criteriaSignature, gateRequirements, gateSignature, phaseArtifacts, phaseContract, sameRevision } from './engine.mjs';
@@ -15,7 +14,6 @@ import { reviewReader, runChild, runReviewer, suspectedSecret } from './reviewer
 
 import { orderPlannedJobs, swarmRun, workerResources } from './swarm.mjs';
 
-const exec = promisify(execFile);
 const formalBrowserScript=fileURLToPath(new URL('../scripts/browser-regression-gate.mjs',import.meta.url));
 const browserBehaviorScript=fileURLToPath(new URL('../scripts/browser-behavior.mjs',import.meta.url));
 const error = (code, message) => Object.assign(new Error(message), { code });
@@ -205,17 +203,17 @@ export async function prepareAutopilotScope(cwd, config, options, approvedDocume
   return { documents: [...documents].sort(), files: [], createFiles: [], approvedFiles: [] };
 }
 
-export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadAgent, ctx, save, confirm, confirmDocuments, status = () => {}, progress = () => {}, signal,
+export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadAgent, ctx, save, confirm, confirmDocuments, status = () => {}, progress = () => {}, signal, onUnconfirmed = () => {},
   worktreeRoot, capabilities, refreshKnowledge, refreshExperience, phaseStarted, phaseCompleted, loadSkills = async () => [], learn }) {
   const toolProgress = (phase, role) => ({name,state,ms}) => progress({phase,
     detail: `${role} · ${name} · ${state === 'started' ? '开始' : (state === 'passed' ? '完成' : '失败') + `（${ms} ms）`}`});
-  const gateProgress = (phase, {name,ok,exitCode,diagnostic}, output) => {
+  const gateProgress = (phase, {name,ok,exitCode,diagnostic,failure}, output) => {
     // 不转录任意 stdout/stderr；只提取测试计数和已有白名单诊断。
     const counts = String(output ?? '').slice(-8192).split(/\r?\n/).flatMap(line => {
       const match = /^# (tests|pass|fail|skipped) (\d{1,7})$/.exec(line);
       return match ? [match[1] + ' ' + match[2]] : [];
     }).slice(-4);
-    progress({phase, detail:[`${name} · ${ok ? '通过' : '失败'} · exit=${exitCode ?? '未知'}`,
+    progress({phase, detail:[`${name} · ${failure==='aborted' ? '已中断' : `${ok ? '通过' : '失败'} · exit=${exitCode ?? '未知'}`}`,
       ...counts, diagnostic?.error, ...(diagnostic?.tests ?? []), ...(diagnostic?.locations ?? [])].filter(Boolean).join(' · ')});
   };
   let { documents, files, createFiles, approvedFiles } = await prepareAutopilotScope(cwd, config, task.options, task.documentScope?.documents);
@@ -381,7 +379,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     await save();
     return {skill:selected.browserSkill,create(root) {
       let commit;
-      return selected.createBrowserExploration({cwd:root,files,runtime,
+      return selected.createBrowserExploration({cwd:root,files,runtime,signal,onUnconfirmed,
         artifacts:join(worktreeRoot,'browser-artifacts',task.id),
         observe:async row=>{
           if (chosen.length>=160) return;
@@ -606,7 +604,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
         for (const r of records) await accountEnd(r,{ok:false,failure:'not-started',requests:0,usage:{costKnown:true,cost:0}});
         throw cause;
       }
-      const git = async (dir,args,{signal}={}) => (await exec('git',['-c','core.fsmonitor=false',...args],{cwd:dir,signal,timeout:Math.min(30000,timeLeft()),maxBuffer:4*1024*1024})).stdout;
+      const git = async (dir,args,{signal}={}) => (await runTaskProcess('git',['-c','core.fsmonitor=false',...args],{cwd:dir,signal,timeout:Math.min(30000,timeLeft()),maxBuffer:4*1024*1024,onUnconfirmed})).stdout;
       task.execution = mode;
       let integrationSignature;
       for (const r of records) activeCalls.add(r.callId);
@@ -633,7 +631,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
             progress({phase:'integration',gate:gate.name});
             if ((await gateApproval(dir,checks)).signature !== approval.signature) throw error('revision-changed','集成测试输入变化');
             let output;
-            try { ({stdout:output} = await exec(gate.argv[0],gate.argv.slice(1),{cwd:dir,signal,timeout:Math.min(120000,timeLeft()),maxBuffer:1024*1024}));
+            try { ({stdout:output} = await runTaskProcess(gate.argv[0],gate.argv.slice(1),{cwd:dir,signal,timeout:Math.min(120000,timeLeft()),maxBuffer:1024*1024,onUnconfirmed}));
               rows.push({name:gate.name,ok:true,exitCode:0}); }
             catch (cause) { rows.push({name:gate.name,ok:false,exitCode:Number.isInteger(cause.code)?cause.code:null,diagnostic:gateDiagnostic(cause,approvedFiles,dir)}); output=cause.stdout; }
             gateProgress('integration',rows.at(-1),output);
@@ -901,13 +899,13 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
         const started = Date.now();
         await requireSameInputs();
         let exitCode = 0, failure, failureSummary, diagnostic, output;
-        try { ({stdout:output} = await exec(gate.argv[0], gate.argv.slice(1), { cwd, shell: false, signal, timeout, maxBuffer: 1024 * 1024 })); }
+        try { ({stdout:output} = await runTaskProcess(gate.argv[0], gate.argv.slice(1), { cwd, signal, timeout, maxBuffer: 1024 * 1024, onUnconfirmed })); }
         catch (cause) {
           output = cause.stdout;
-          exitCode = Number.isInteger(cause.code) ? cause.code : null;
+          exitCode = cause.name !== 'AbortError' && Number.isInteger(cause.code) ? cause.code : null;
           const browserUnavailable=exitCode===2 && [formalBrowserScript,browserBehaviorScript].includes(gate.argv[1]);
           failure = cause.code === 'ENOENT' || browserUnavailable ? 'environment' : cause.name === 'AbortError' ? 'aborted' :
-            remainingMs() <= 0 || (cause.killed && timeout < 120000) ? 'budget' : exitCode !== null ? 'test-failure' : 'environment';
+            remainingMs() <= 0 || (cause.code === 'ETIMEDOUT' && timeout < 120000) ? 'budget' : exitCode !== null ? 'test-failure' : 'environment';
           failureSummary = `${failure}; exit=${exitCode ?? 'unknown'}`;
           diagnostic = gateDiagnostic(cause, approvedFiles, cwd);
         }

@@ -121,10 +121,39 @@ async function harness(t) {
     ctx, cwd, configPath, git, entries, prompts, calls, messages, displayed, hostCommands,
     configure: config => writeFile(configPath, JSON.stringify({ defaultRunMode: 'manual', ...config })),
     run: (command, args = '') => commands.get(command)(args, ctx),
+    input: text => hooks.get('input')({text,source:'interactive'},ctx),
     tool: (toolName, input) => hooks.get('tool_call')({ toolName, input }, ctx),
     settle: () => hooks.get('agent_settled')({}, ctx)
   };
 }
+
+test('聊天启动、只读查询，停止后换任务且不混入未提交改动', async t => {
+  const h = await harness(t);
+  await h.configure({});
+  assert.equal(await h.input('继续'), undefined);
+  assert.equal(await h.input('dev 应该怎么使用这个单词？').then(result=>result.action),'handled');
+  assert.match(h.displayed.at(-1).message.content,/直接说「继续」/);
+  assert.equal((await h.input('做到哪了')).action,'handled');
+  assert.match(h.displayed.at(-1).message.content,/requirements/);
+  let old;
+  const stateRoot=process.env.PI_DEV_WORKFLOW_STATE_DIR;
+  await withProjectState(stateRoot,h.cwd,async store=>{
+    old=store.task.id;
+    store.task.options.runMode='guided';
+    store.task.automation={paused:true,reason:'aborted'};
+    await store.save();
+  });
+  const dirty=join(h.cwd,'uncommitted.txt');
+  await writeFile(dirty,'旧任务现场');
+  await h.input('dev 新任务');
+  assert.match(h.displayed.at(-1).message.content,/未提交改动/);
+  await rm(dirty);
+  await h.input('dev 新任务');
+  await withProjectState(stateRoot,h.cwd,async store=>{
+    assert.notEqual(store.task.id,old);
+    assert.equal((await store.pausedTasks())[0].id,old);
+  });
+});
 
 test('/dev-state reads an active approval snapshot without acquiring or removing its lock', async t => {
   const h = await harness(t);
@@ -502,7 +531,7 @@ test('automatic resume preserves task and phase on scope error, and reopens appr
   await h.run('dev-resume');
   assert.deepEqual(await manualState(h), persisted);
   assert.equal(approvals.length, 0);
-  assert.match(h.displayed.at(-1).message.content, /文件授权受阻[\s\S]*保存配置后运行 \/dev-resume/);
+  assert.match(h.displayed.at(-1).message.content, /文件授权受阻[\s\S]*保存配置后直接说「继续」/);
   assert.ok(h.displayed.at(-1).message.content.includes(task.id));
   assert.ok(!h.displayed.at(-1).message.content.includes('/dev-advance'));
   assert.equal(h.messages.length, 0);
@@ -517,7 +546,8 @@ test('automatic resume preserves task and phase on scope error, and reopens appr
   assert.match(approvals[0].title, /scope/);
   assert.deepEqual(JSON.parse(approvals[0].detail).files, ['fixture-0.txt', 'new.txt']);
   assert.equal(h.calls.length, 0);
-  assert.equal(h.displayed.length, 1);
+  assert.equal(h.displayed.filter(row=>row.message.customType==='pi-dev-workflow/scope-block').length, 1);
+  assert.match(h.displayed.at(-1).message.content,/已暂停/);
   assert.ok(h.messages.every(({ message }) => !message.includes('/dev-advance')));
 });
 

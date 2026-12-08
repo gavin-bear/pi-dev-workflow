@@ -71,7 +71,7 @@ export function workflowObservation(task,live=false) {
   return {taskId:task.id,projectProfile:task.projectProfile??'unknown',phase:task.phase,mode:task.options?.runMode??'unknown',
     risk:task.risk,rework:task.rework,
     observation:live?'live':'persisted',execution:task.execution??'unknown',
-    state:task.automation?.awaitingApproval && live?'waiting-approval':task.automation?.paused?'paused':
+    state:task.automation?.stopUnconfirmed?'stop-unconfirmed':task.automation?.awaitingApproval && live?'waiting-approval':task.automation?.paused?'paused':
       task.phase==='accepted' && metrics.accepted!==true?'unverified-acceptance':
         task.automation?.inFlight && !live && !['accepted','abandoned'].includes(task.phase)?'stale':task.phase,
     reason:task.automation?.reason??null, awaitingApproval:live?task.automation?.awaitingApproval:null,

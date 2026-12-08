@@ -334,7 +334,7 @@ export async function runAutopilot(task, io) {
   } catch (error) {
     // Keep uncertain development/verification checkpoints for explicit recovery.
     if (!['development', 'verification'].includes(automation.inFlight)) automation.inFlight = null;
-    await pause(failureCategory(error), error?.message);
+    await pause(io.signal?.aborted ? 'aborted' : failureCategory(error), error?.message);
   }
   await save();
   // Presentation is not an execution or evidence authority.

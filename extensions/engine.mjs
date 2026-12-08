@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { safeNote } from './core.mjs';
 import { validateJobs } from './swarm.mjs';
@@ -231,11 +231,18 @@ export async function withProjectState(root, cwd, action) {
     return await action({
       path,
       get task() { return task; },
-      save(next = task) {
+      async pausedTasks() {
+        const names = (await readdir(directory)).filter(name => /^[a-f0-9-]{36}\.json$/.test(name) && name !== `${task?.id}.json`);
+        const rows = await Promise.all(names.map(async name => JSON.parse(await readFile(join(directory,name),'utf8'))));
+        return rows.filter(row => row.schema === 1 && !terminal(row.phase) && row.automation?.paused && !row.automation.stopUnconfirmed);
+      },
+      save(next = task, {replacePaused = false} = {}) {
         const write=writes.then(async ()=>{
           if (!next) throw new Error('没有可保存的任务');
           if (task && next.id !== task.id) {
-            if (!terminal(task.phase)) throw new Error('工作区已有未结束任务');
+            if (!terminal(task.phase) && !(replacePaused && task.automation?.paused && !task.automation.stopUnconfirmed && !task.worker)) {
+              throw new Error('工作区已有未结束任务');
+            }
             await atomicJson(join(directory, task.id + '.json'), task);
           }
           await atomicJson(path, next);

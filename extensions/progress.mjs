@@ -1,6 +1,3 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 const phases = {
   requirements: '需求', brief: '需求与计划', design: '设计', planning: '计划', development: '开发',
   integration: '集成', verification: '验证', review: '审查', learning: '经验沉淀', accepted: '已验收'
@@ -9,36 +6,28 @@ const registry = () => globalThis[Symbol.for('@agegr/pi-web/session-liveness/v1'
 export const PROGRESS = 'pi-dev-workflow/progress';
 export const phaseLabel = phase => Object.hasOwn(phases, phase) ? phases[phase] : phase;
 
-export function webSessionAnchor(pi, ctx) {
+export function webSessionAnchor(ctx, command = '/dev · 工程工作流', initialOnly = true) {
   if (registry()?.version !== 1) return;
   const session = ctx.sessionManager;
-  if (!session.getSessionFile() || session.getEntries().some(entry => entry.type === 'message' &&
-      ['user', 'assistant'].includes(entry.message?.role))) return;
+  if (!session.getSessionFile() || (initialOnly && session.getEntries().some(entry => entry.type === 'message' &&
+      ['user', 'assistant'].includes(entry.message?.role)))) return;
   // 当前 Pi 的扩展类型只声明只读接口；Web 宿主实际提供 SessionManager。
   if (typeof session.appendMessage !== 'function') return;
-  session.appendMessage({ role: 'user', content: [{ type: 'text', text: '/dev · 工程工作流' }], timestamp: Date.now() });
-  pi.sendMessage({customType:PROGRESS,display:true,content:'已打开工作流会话。运行状态也可在同一工作区通过 `/dev-state` 查看。'}, {triggerTurn:false});
+  session.appendMessage({ role: 'user', content: [{ type: 'text', text: command }], timestamp: Date.now() });
 }
 
-export function progressPanel(pi, ctx, data) {
-  const web = registry();
-  if (!ctx.hasUI || web?.version !== 1 || typeof ctx.ui.custom !== 'function') return;
-  let redraw = () => {};
-  const release = data.done ? () => {} : web.register({name:'pi-dev-workflow',sessionId:ctx.sessionManager.getSessionId(),
-    sessionFile:ctx.sessionManager.getSessionFile() || undefined,isActive:()=>!data.done});
-  const source = pi.getCommands?.().find(command=>command.name==='dev' && command.source==='extension')?.sourceInfo;
-  const card = fileURLToPath(new URL('./web-progress.mjs',import.meta.url));
-  const relativeCard = source?.origin==='package' && source.baseDir && isAbsolute(source.baseDir)
-    ? relative(resolve(source.baseDir),card).split(sep).join('/') : 'web-progress.mjs';
-  void Promise.resolve().then(()=>ctx.ui.custom((tui) => {
-    pi.events.emit('pi-web/v1/claim-ui',{entry:'./'+relativeCard,placement:'panel',props:()=>data});
-    redraw = () => tui.requestRender();
-    return {render:()=>[],invalidate:()=>{}};
-  })).catch(() => {});
-  return (done = false) => {
-    if (done) release();
-    try { redraw(); } catch { /* 界面已关闭时不影响任务 */ }
-  };
+export function bindWebStop(ctx, onStop) {
+  if (!ctx.hasUI || registry()?.version !== 1 || typeof ctx.ui.custom !== 'function') return {close:() => {}};
+  let closed = false, dismiss;
+  const release = registry().register({name:'pi-dev-workflow',sessionId:ctx.sessionManager.getSessionId(),
+    sessionFile:ctx.sessionManager.getSessionFile() || undefined,isActive:()=>!closed});
+  // 不认领侧栏卡片：Pi Web 的原生停止会取消会话中的待处理 UI 请求。
+  // 延后返回组件，宿主只保留取消监听，不创建阻塞输入框。
+  const watch = Promise.resolve().then(() => ctx.ui.custom((_tui,_theme,_keys,done) => new Promise(resolve => {
+    dismiss = () => { done(); resolve({render:()=>[],invalidate:()=>{}}); };
+    if (closed) queueMicrotask(dismiss);
+  }))).then(() => { if (!closed) onStop(); }, () => { if (!closed) onStop(); });
+  return {async close() { closed=true; release(); dismiss?.(); await watch; }};
 }
 
 export function createProgress() {

@@ -1,5 +1,6 @@
 import { herdrHealth, observeProject, workflowObservation } from './observer.mjs';
-import { createProgress, phaseLabel, progressPanel, PROGRESS, webSessionAnchor } from './progress.mjs';
+import { bindWebStop, createProgress, phaseLabel, PROGRESS, webSessionAnchor } from './progress.mjs';
+import { runTaskProcess } from './task-process.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -162,7 +163,7 @@ async function searchNotes(config, cwd, query) {
   return hits;
 }
 
-async function executeGates(cwd, gates, notify, record, { signal, beforeGate } = {}) {
+async function executeGates(cwd, gates, notify, record, { signal, beforeGate, onUnconfirmed } = {}) {
   const results = [];
   for (const gate of gates) {
     if (signal?.aborted) break;
@@ -171,10 +172,10 @@ async function executeGates(cwd, gates, notify, record, { signal, beforeGate } =
     const start = Date.now();
     let exitCode = 0, failure = null, diagnostic;
     try {
-      await runFile(command, args, { cwd, shell: false, signal, timeout: 120_000, maxBuffer: 1024 * 1024, killSignal: 'SIGKILL' });
+      await runTaskProcess(command, args, { cwd, signal, timeout: 120_000, maxBuffer: 1024 * 1024, onUnconfirmed });
     } catch (error) {
-      exitCode = Number.isInteger(error.code) ? error.code : null;
-      failure = exitCode !== null ? 'nonzero-exit' : error.signal ? 'signal-or-timeout' :
+      exitCode = error.name !== 'AbortError' && Number.isInteger(error.code) ? error.code : null;
+      failure = error.name === 'AbortError' ? 'aborted' : exitCode !== null ? 'nonzero-exit' : error.signal ? 'signal-or-timeout' :
         error.code === 'ENOENT' ? 'command-not-found' : error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
         ? 'output-limit' : 'process-error';
       const files = (await readGit(cwd, ['ls-files', '-z']).catch(() => '')).split('\0');
@@ -195,13 +196,14 @@ async function executeGates(cwd, gates, notify, record, { signal, beforeGate } =
   return results;
 }
 
-async function readGit(cwd, args, { signal } = {}) {
+async function readGit(cwd, args, { signal, onUnconfirmed } = {}) {
   try {
-    const { stdout } = await runFile('git', ['-c', 'core.fsmonitor=false', '--no-optional-locks', ...args], {
-      cwd, signal, timeout: 15_000, encoding: 'utf8', maxBuffer: 1024 * 1024
-    });
+    const argv = ['-c', 'core.fsmonitor=false', '--no-optional-locks', ...args];
+    const {stdout} = signal ? await runTaskProcess('git',argv,{cwd,signal,onUnconfirmed,timeout:15_000}) :
+      await runFile('git',argv,{cwd,timeout:15_000,encoding:'utf8',maxBuffer:1024*1024});
     return stdout;
   } catch {
+    signal?.throwIfAborted();
     throw new Error('无法核对 Git 仓库。请确认项目有初始提交，且 Git 命令可用');
   }
 }
@@ -238,32 +240,41 @@ export default function devWorkflow(pi) {
   let autopilotController;
   const notify = (ctx, message, level = 'info') => ctx.ui.notify(message, level);
   const allowedProject = ctx => ctx.isProjectTrusted();
-  const confirm = (ctx, title, description) => ctx.hasUI ? ctx.ui.confirm(title, description) : false;
+  const confirm = async (ctx, title, description) => {
+    const signal = autopilotController?.signal;
+    signal?.throwIfAborted();
+    const ok = ctx.hasUI && await ctx.ui.confirm(title,description,signal ? {signal} : undefined);
+    signal?.throwIfAborted();
+    return ok;
+  };
   const record = point => pi.appendEntry(METRIC, point);
 
   const nativePonytail = () => pi.getCommands?.().some(({ name }) => name === 'ponytail') ?? false;
 
+  const dialogue = new Map();
+  const chat = content => pi.sendMessage({customType:PROGRESS,display:true,content}, {triggerTurn:false});
+  const say = (ctx, text, level = 'info') => { if (ctx.hasUI) chat(text); else notify(ctx, text, level); };
+
   function command(name, description, handler) {
-    pi.registerCommand(name, {
-      description,
-      handler: async (args, ctx) => {
-        if (commandBusy || !ctx.isIdle() || ctx.hasPendingMessages()) {
-          notify(ctx, '请等待当前 Pi 任务结束', 'warning');
-          return;
-        }
-        commandBusy = true;
-        try {
-          await handler(args.trim(), ctx);
-        } catch (error) {
-          // Limit operator-visible messages to workflow-defined errors. Provider and shell
-          // failures are handled separately without displaying their raw payloads.
-          notify(ctx, error instanceof Error && /^[\u3400-\u9fff/]/u.test(error.message) && !error.message.includes('\n')
-            ? error.message.slice(0, 180) : '工作流操作失败，请检查配置和 Pi 版本', 'error');
-        } finally {
-          commandBusy = false;
-        }
+    const run = async (args, ctx, inChat = false) => {
+      const respond = inChat ? say : notify;
+      if (commandBusy || !ctx.isIdle() || ctx.hasPendingMessages()) {
+        respond(ctx, '请等待当前 Pi 任务结束', 'warning');
+        return;
       }
-    });
+      commandBusy = true;
+      try {
+        await handler(args.trim(), ctx, respond);
+      } catch (error) {
+        // 只展示工作流定义的错误，避免输出 Provider 和 shell 的原始响应。
+        respond(ctx, error instanceof Error && /^[\u3400-\u9fff/]/u.test(error.message) && !error.message.includes('\n')
+          ? error.message.slice(0, 180) : '工作流操作失败，请检查配置和 Pi 版本', 'error');
+      } finally {
+        commandBusy = false;
+      }
+    };
+    dialogue.set(name,run);
+    pi.registerCommand(name,{description,handler:run});
   }
 
   async function persistDevelopmentRisk(run, signals) {
@@ -432,7 +443,6 @@ export default function devWorkflow(pi) {
     handler: async (_args, ctx) => {
       if (autopilotController) {
         autopilotController.abort();
-        notify(ctx, '已请求暂停，等待当前工具停止并保存现场');
       } else await projectState(ctx, async store => {
         const task = requireTask(store);
         if (terminal(task.phase)) return notify(ctx, '任务已结束');
@@ -799,6 +809,7 @@ ${JSON.stringify({
 
   async function ensureNoWorker(store) {
     const task = requireTask(store);
+    if (task.automation?.stopUnconfirmed) throw new Error('上次运行尚未确认完全停止，暂不能推进或替换任务');
     if (!task.worker) return;
     try { process.kill(task.worker.pid, 0); }
     catch (error) {
@@ -819,10 +830,10 @@ ${JSON.stringify({
     pi.sendMessage({ customType: 'pi-dev-workflow/scope-block', display: true, content: [
       task ? describeTask(task) + ' · 文件授权受阻' : '未创建任务 · 文件授权受阻',
       error.message,
-      ...(error.retryWithoutConfig ? [task ? '如要继续，请重新运行 /dev-resume 并确认授权。' : '如要继续，请重新运行原创建命令并确认授权。'] : [
+      ...(error.retryWithoutConfig ? [task ? '如要继续，直接说「继续」并确认授权。' : '如要继续，请重新运行原创建命令并确认授权。'] : [
         `编辑工作流配置 ${JSON.stringify(configPath())}，项目键为 ${JSON.stringify(cwd)}。`,
         `在 ${scope}.files 中填入需要读取或改写的现有文件，在 ${scope}.createFiles 中填入要创建的文件。两项均使用仓库相对的精确文件路径；没有新文件可写 []。`,
-        task ? '保存配置后运行 /dev-resume，继续原任务并确认授权。' : '保存配置后重新运行原创建命令，再确认授权。'
+        task ? '保存配置后直接说「继续」，并确认授权。' : '保存配置后重新运行原创建命令，再确认授权。'
       ])
     ].join('\n\n') }, { triggerTurn: false });
   }
@@ -832,23 +843,49 @@ ${JSON.stringify({
       boundary: '只批准这些精确路径；内容可能发送给已批准的模型提供方。不会因此授权写入或读取目录新增文件。' }, null, 2));
   }
 
-  async function executeAutopilot(ctx, resuming = false) {
+  async function managedRun(ctx, action) {
+    const controller = new AbortController();
+    autopilotController = controller;
+    controller.signal.addEventListener('abort', () => say(ctx, '正在停止工作流：取消子任务、清理运行进程并保存现场。'), {once:true});
+    const stop = bindWebStop(ctx, () => controller.abort());
+    try { await action(controller); }
+    catch (error) {
+      if (!controller.signal.aborted || error?.name !== 'AbortError') throw error;
+      say(ctx, '本次操作已取消。没有确认的步骤不会继续。');
+    } finally {
+      try { await stop.close(); } finally { autopilotController = undefined; }
+    }
+  }
+
+  async function executeAutopilot(ctx, resuming = false, controller = undefined, expectedId = undefined) {
+    if (!controller) return managedRun(ctx, token => executeAutopilot(ctx,resuming,token));
+    const {signal} = controller;
     const config = await configuration();
     const { runAutopilot } = await import('./orchestrator.mjs');
-    autopilotController = new AbortController();
     const timeline = createProgress();
-    let render;
+    let batch = [], timer;
+    const flush = () => {
+      clearTimeout(timer); timer = undefined;
+      if (batch.length) { say(ctx, batch.map(line => '• '+line).join('\n')); batch = []; }
+    };
+    const detailProgress = text => {
+      const safe = suspectedSecret.test(text) ? '操作明细含疑似敏感内容，已隐藏' : text.slice(0,240);
+      timeline.detail(safe);
+      batch.push(safe);
+      if (batch.length >= 5) flush();
+      else timer ??= setTimeout(flush, 1800);
+    };
     const show = (phase, text, options = { announce: false, separate: false }) => {
       timeline.start(phase, text, options.separate);
-      render?.();
-      if (render && options.announce) pi.sendMessage({customType:PROGRESS,display:true,content:text}, {triggerTurn:false});
+      if (options.announce) { flush(); say(ctx,text); }
     };
     try {
       await projectState(ctx, async (store, cwd) => {
         const task = requireTask(store);
+        if (expectedId && task.id !== expectedId) throw new Error('当前任务已变化，请重新确认要继续的任务');
         await ensureNoWorker(store);
-        render = progressPanel(pi, ctx, timeline.data);
-        show(task.phase, `${phaseLabel(task.phase)} · 准备${resuming ? '恢复' : '启动'} · 任务 ${task.id.slice(0, 8)}`);
+        show(task.phase, `${phaseLabel(task.phase)} · 准备${resuming ? '恢复' : '启动'} · 任务 ${task.id.slice(0, 8)}`, {announce:true});
+        const onUnconfirmed = () => { task.automation.stopUnconfirmed = true; controller.abort(); };
         let gates;
         try { gates=gatesFor(config,cwd,task); }
         catch (error) {
@@ -875,7 +912,7 @@ ${JSON.stringify({
             notify(ctx,'历史经验证据无法读取，本阶段停用经验复用','warning');
             return [];
           }),
-          save: () => store.save(), signal: autopilotController.signal,
+          save: () => store.save(), signal, onUnconfirmed,
           confirm: async (kind, detail) => {
             task.automation.awaitingApproval={kind,time:new Date().toISOString()};
             await store.save();
@@ -884,7 +921,8 @@ ${JSON.stringify({
             show(task.phase, heading, {announce:true,separate:false});
             try {
               const approved = await confirm(ctx,'工作流确认 · '+kind,JSON.stringify(detail));
-              show(task.phase, `${kind} · ${approved ? '已批准' : '未批准'}`);
+              signal.throwIfAborted();
+              show(task.phase, `${kind} · ${approved ? '已批准' : '未批准'}`, {announce:true});
               return approved;
             } finally {delete task.automation.awaitingApproval;await store.save();}
           },
@@ -895,12 +933,12 @@ ${JSON.stringify({
           },
           phaseCompleted: phase => show(phase, `${phaseLabel(phase)} · 本步执行结束`, {announce:true,separate:false}),
           progress: ({phase,role,model,thinking,remainingCalls,gate,detail})=>{
-            if (detail) { timeline.detail(detail); render?.(); return; }
+            if (detail) { detailProgress(detail); return; }
             task.automation.currentGate=gate;
             const text = gate ? `${phaseLabel(phase)} · 运行门禁 ${gate}` :
               `${phaseLabel(phase)} · ${role} · ${model} · Thinking ${thinking} · 剩余请求 ${remainingCalls}`;
             ctx.ui.setStatus('pi-dev-workflow', text);
-            show(phase, text);
+            detailProgress(text);
           },
           status: current => {
             ctx.ui.setStatus('pi-dev-workflow', `${current.options.runMode} · ${current.phase} · ${current.risk ? '高风险' : '常规'} · 已记录 Provider 请求 ${callMetrics(current.modelCalls).ledger?.observedRequests ?? 'unknown'}`);
@@ -926,11 +964,19 @@ ${JSON.stringify({
             await store.save();
             return selected.loaded;
           }
-        }).catch(error => reportScopeBlock(error, cwd, task));
+        }).catch(async error => {
+          if (signal.aborted && error?.name === 'AbortError') {
+            Object.assign(task.automation,{paused:true,reason:'aborted'});
+            await store.save();
+            say(ctx, describeTask(task) + ' · 已暂停，未启动子任务');
+          } else reportScopeBlock(error,cwd,task);
+        });
         if (!io) return;
         if (resuming) notify(ctx, describeTask(task) + ' · 状态路径 ' + store.path);
         await runAutopilot(task, io);
-        if (task.requiredBrowserGate && task.phase!=='accepted') await onBrowserFailure(store,task,ctx);
+        if (signal.aborted && task.modelCalls?.some(row => row.settled === false && row.ownerPid === process.pid)) task.automation.stopUnconfirmed = true;
+        if (task.automation.stopUnconfirmed) await store.save();
+        if (!signal.aborted && task.requiredBrowserGate && task.phase!=='accepted') await onBrowserFailure(store,task,ctx);
         if (task.phase === 'accepted' && sameRevision(task.debugRepair,task.acceptance)) {
           const repair = task.debugRepair;
           const checked = task.acceptance.verification.rows.find(row=>row.ok && row.exitCode===0 &&
@@ -946,20 +992,22 @@ ${JSON.stringify({
         if (task.phase === 'accepted') await materializeCandidates(dirname(store.path)).catch(() =>
           notify(ctx,'工程任务已验收，候选文件生成失败；可用 /learn artifacts 重试','warning'));
         const finish=task.phase==='accepted' ? ' · '+task.acceptance.files.length+' 个变更文件 · '+task.acceptance.commit.slice(0,12)+
-          ' · 门禁 '+task.acceptance.verification.rows.length+' 项 · 独立审查通过 · 详细报告 /dev-state --report' : '';
-        const summary = describeTask(task) + finish + (task.automation?.paused ? ' · 已暂停 · ' + task.automation.reason : '');
+          ' · 门禁 '+task.acceptance.verification.rows.length+' 项 · 独立审查通过 · 可说「给我验收报告」' : '';
+        const summary = describeTask(task) + finish + (task.automation?.stopUnconfirmed ? ' · 停止未确认：禁止继续或替换任务' :
+          task.automation?.paused ? ' · 已暂停 · ' + task.automation.reason +
+            (signal.aborted ? ' · 已保留现场，未执行后续步骤' : '') + ' · 直接说「继续」或用 dev 开新任务' : '');
         timeline.finish(summary);
+        flush();
         notify(ctx, summary);
-        if (render) pi.sendMessage({customType:PROGRESS,display:true,content:summary}, {triggerTurn:false});
+        if (ctx.hasUI) chat(summary);
         if (io.separateBriefing && task.automation?.paused && task.automation.reason === 'permission') {
           pi.sendMessage({ customType: 'pi-dev-workflow/scope-block', display: true,
-            content: `${describeTask(task)}\n\n${task.automation.detail}\n\n请核对范围后运行 /dev-resume。` }, { triggerTurn: false });
+            content: `${describeTask(task)}\n\n${task.automation.detail}\n\n请核对范围后直接说「继续」。` }, { triggerTurn: false });
         }
       });
     } finally {
-      if (!timeline.data.done) timeline.finish('本次运行已停止 · 用 /dev-state 查看现场');
-      render?.(true);
-      autopilotController = undefined;
+      flush();
+      if (!timeline.data.done) timeline.finish('本次运行已结束 · 说「做到哪了」查看现场');
       ctx.ui.setStatus('pi-dev-workflow', undefined);
       if (timeline.data.phases.length) pi.appendEntry(PROGRESS, timeline.data);
     }
@@ -1024,21 +1072,65 @@ ${JSON.stringify({
     }, null, 2));
   }
 
-  async function openWorkflow(options, ctx) {
+  const taskEntry = 'pi-dev-workflow/task';
+  const rememberTask = task => pi.appendEntry(taskEntry, {id:task.id});
+  const taskHelp = '开发工作流会在这里更新计划、开发、验证和审查。\n\n直接说「继续」「做到哪了」「刚才为什么停了」「给我验收报告」「先不做这个了」。在 Pi Web 点击「停止」可暂停；用 `dev 任务描述` 开新任务。';
+  async function replacePausedTask(store, cwd) {
+    if (!store.task || terminal(store.task.phase)) return;
+    await ensureNoWorker(store);
+    if (!store.task.automation?.paused || store.task.modelCalls?.some(row => row.settled === false)) {
+      throw new Error('当前工作区还有未停止的任务，请先停止或结束该任务');
+    }
+    if (await readGit(cwd,['status','--porcelain=v1','-z','--untracked-files=all'])) {
+      throw new Error('当前工作区有未提交改动。为避免混入新任务，请先保留现场，或在独立工作树开工');
+    }
+  }
+  async function resumeConversation(args, ctx) {
+    await managedRun(ctx, async controller => {
+      let selected;
+      await projectState(ctx, async (store,cwd) => {
+        const local = ctx.sessionManager.getBranch().findLast(row => row.type === 'custom' && row.customType === taskEntry)?.data?.id;
+        const resumable = task => task && !terminal(task.phase) && ['auto','guided'].includes(task.options?.runMode);
+        const current = store.task;
+        const candidates = [current,...await store.pausedTasks()].filter(resumable);
+        const matching = args ? candidates.filter(task => task.id.startsWith(args)) :
+          candidates.some(task => task.id === local) ? candidates.filter(task => task.id === local) : candidates;
+        if (matching.length !== 1) {
+          say(ctx, matching.length ? '有多个未完成任务，请说「继续 任务编号」：\n' + matching.map(task =>
+            `- ${task.id.slice(0,8)} · ${task.options.taskText.slice(0,100)}`).join('\n') : '没有匹配的自动工作流任务可继续。');
+          return;
+        }
+        selected = matching[0];
+        if (current?.id !== selected.id) {
+          await replacePausedTask(store,cwd);
+          if (await readGit(cwd,['status','--porcelain=v1','-z','--untracked-files=all'])) throw new Error('恢复历史任务前，工作区必须没有未提交改动');
+          controller.signal.throwIfAborted();
+          await store.save(selected,{replacePaused:true});
+        }
+        rememberTask(selected);
+      });
+      if (selected) await executeAutopilot(ctx,true,controller,selected.id);
+    });
+  }
+
+  async function openWorkflow(options, ctx, commandText, controller = undefined) {
     const config = await configuration();
     if (options.dry) return dryPreview(options, ctx, config);
     if (options.task === 'review') {
       if (options.requiredBrowser) throw new Error('浏览器候选门禁需要受管开发任务');
       return start(options, ctx);
     }
+    if (!controller) return managedRun(ctx, token => openWorkflow(options,ctx,commandText,token));
     options.runMode ??= config.defaultRunMode ?? 'guided';
     const plan = route(options, config);
     if (plan.kind === 'review') {
       throw new Error('独立静态审查请用 /review。受管任务在 review 阶段提交验收证据');
     }
     const created = await projectState(ctx, async (store, cwd) => {
-      if (store.task && !terminal(store.task.phase)) throw new Error('当前工作区已有任务。用 /dev-resume 继续');
-      webSessionAnchor(pi, ctx);
+      await replacePausedTask(store,cwd);
+      controller.signal.throwIfAborted();
+      webSessionAnchor(ctx, commandText, false);
+      say(ctx, taskHelp);
       let documents;
       if (options.runMode !== 'manual') {
         try { ({ documents } = await prepareAutopilotScope(cwd, config, options)); }
@@ -1094,24 +1186,55 @@ ${JSON.stringify({
         return [];
       });
       task.experienceUse = task.experience.map(({ id, text }) => ({ id, contentHash: digest(text), status: 'retrieved', time: new Date().toISOString() }));
-      await store.save(task);
-      notify(ctx, [describeTask(task) + ' · 用 /dev-state 查看要求',
+      controller.signal.throwIfAborted();
+      await store.save(task,{replacePaused:true});
+      rememberTask(task);
+      notify(ctx, [describeTask(task) + ' · 可说「做到哪了」查看进度',
         ...(browser?[JSON.stringify({browserCandidate:browser.id,file:browser.file,behavior:browser.behavior,version:browser.version,
           origin:browser.origin,sources:browser.sources,role:task.requiredBrowserGate?'required':'suggested'})]:[]),
         ...(task.knowledge?.length ? ['相关 Obsidian 笔记 · ' + task.knowledge.join(', ')] : []),
         ...task.experience.map(item => `已批准经验 · ${item.id} · ${item.text}`)
       ].join('\n'));
-      return true;
+      return task.id;
     });
-    if (created && options.runMode !== 'manual') await executeAutopilot(ctx);
+    if (created && options.runMode !== 'manual') await executeAutopilot(ctx,false,controller,created);
   }
 
-  command('dev', '创建持久任务并按 Guided、Auto 或 Manual 运行', (args, ctx) => openWorkflow(parseArgs(args), ctx));
+  command('dev', '开工：/dev [选项] 任务描述；后续直接用对话操作', (args, ctx, respond) => {
+    if (!args || args === '--help') return say(ctx, taskHelp);
+    return openWorkflow(parseArgs(args),ctx,(respond === say ? 'dev ' : '/dev ')+args);
+  });
+  pi.on('input', async (event,ctx) => {
+    if (event.source === 'extension' || event.images?.length) return;
+    const text = event.text.trim();
+    const simple = text.replace(/[。！？?!]+$/u,'');
+    const dev = /^dev(?:\s+([\s\S]+))?$/u.exec(text);
+    const resume = /^(?:请)?继续(?:(?:上次|刚才|当前)(?:的)?任务|(?:\s+(?:任务\s*)?([0-9a-f]{8}(?:[0-9a-f-]{28})?)))?$/iu.exec(simple);
+    const action = dev ? ['dev',dev[1] ?? ''] : resume ? ['dev-resume',''] :
+      /^(做到哪了|做到哪一步了|进度|查看进度|刚才为什么停了|为什么停了|查看状态)$/u.test(simple) ? ['dev-state',''] :
+      /^(给我验收报告|查看验收报告|验收报告)$/u.test(simple) ? ['dev-state','--report'] :
+      /^(展开刚才失败的测试|展开进度|查看执行明细)$/u.test(simple) ? ['dev-progress',''] :
+      /^(先不做这个了|结束当前任务|放弃当前任务)$/u.test(simple) ? ['dev-abandon',''] : null;
+    if (!action) return;
+    if (!dev && !ctx.sessionManager.getBranch().some(row => row.type === 'custom' && row.customType === taskEntry)) {
+      if (!resume || !allowedProject(ctx) || !isAbsolute(stateRoot())) return;
+      const snapshot = await observeProject(stateRoot(),await realpath(ctx.cwd)).catch(() => undefined);
+      if (!snapshot?.workflow) return;
+    }
+    if (!dev && ctx.isIdle() && !commandBusy && !ctx.hasPendingMessages()) webSessionAnchor(ctx,text,false);
+    if (resume && ctx.isIdle() && !commandBusy && !ctx.hasPendingMessages()) {
+      commandBusy = true;
+      try { await resumeConversation(resume[1]?.toLowerCase(),ctx); }
+      catch (error) { say(ctx, error instanceof Error && /^[\u3400-\u9fff]/u.test(error.message) ? error.message.split('\n')[0].slice(0,180) : '恢复失败，请检查项目状态'); }
+      finally { commandBusy = false; }
+    } else await dialogue.get(action[0])(action[1],ctx,true);
+    return {action:'handled'};
+  });
   command('dev-progress', '回看本会话最近一次自动编排的阶段明细', (args, ctx) => {
     if (args) throw new Error('用法 /dev-progress');
     const entry = ctx.sessionManager.getBranch().findLast(row => row.type === 'custom' && row.customType === PROGRESS);
     if (!entry) return notify(ctx,'本会话还没有已结束的自动编排记录');
-    if (!progressPanel(pi,ctx,entry.data)) notify(ctx,[entry.data.current,
+    say(ctx,[entry.data.current,
       ...entry.data.phases.flatMap(phase=>[phase.label,...phase.rows])].join('\n'));
   });
   for (const kind of ['fix', 'ui', 'review', 'refactor']) {
@@ -1119,7 +1242,7 @@ ${JSON.stringify({
   }
 
   for (const name of ['dev-state', 'dev-resume']) {
-    command(name, '查看或恢复当前工作区的持久任务阶段', async (args, ctx) => {
+    command(name, '查看或恢复当前工作区的持久任务阶段', async (args, ctx, respond) => {
       if (args && (name!=='dev-state' || !['--audit','--report'].includes(args))) throw new Error('用法 /dev-state [--audit|--report]');
       if (name === 'dev-state' && !args) {
         if (!allowedProject(ctx)) throw new Error('请先核对并信任项目');
@@ -1128,12 +1251,13 @@ ${JSON.stringify({
         const snapshot = await observeProject(root, cwd);
         const state = snapshot.workflow;
         if (!state) throw new Error(snapshot.status === 'no-task' ? '本工作区还没有 /dev 任务' : '无法读取工作流快照');
-        notify(ctx, [
+        respond(ctx, [
           describeTask({id:state.taskId,phase:state.phase,risk:state.risk,rework:state.rework}) + ` · ${state.mode}`,
           state.state === 'waiting-approval' ? `等待原会话批准 · ${state.awaitingApproval?.kind}` :
+            state.state === 'stop-unconfirmed' ? '停止未确认，暂不能继续或替换任务' :
             state.state === 'paused' || state.state === 'stale' ? `未继续运行 · ${state.reason ?? '上次执行中断'}` :
             state.observation === 'live' ? '正在运行' : '已保存的任务快照',
-          !['accepted','abandoned','blocked'].includes(state.phase) && state.observation !== 'live' ? '/dev-resume 查看下一步' : '',
+          !['accepted','abandoned','blocked'].includes(state.phase) && state.state !== 'stop-unconfirmed' && state.observation !== 'live' ? '直接说「继续」恢复' : '',
           `状态路径 ${join(projectDirectory(root,cwd),'current.json')}`
         ].filter(Boolean).join('\n'));
         return;
@@ -1146,7 +1270,13 @@ ${JSON.stringify({
           task.phase === 'development' ? '/dev-run 启动或重试主 Agent。提交 Git 后用 /dev-advance 提交实施产物' :
           help ? '/dev-advance <JSON> · ' + JSON.stringify({ required: help.required, optional: help.optional }) : '';
         notify(ctx, [describeTask(task), guidance, '状态路径 ' + store.path].filter(Boolean).join('\n'));
-        if (args === '--report') notify(ctx, JSON.stringify({
+        if (args === '--report' && respond === say) {
+          const checks = task.acceptance?.verification?.rows ?? task.runs?.at(-1)?.rows ?? [];
+          say(ctx, [describeTask(task),task.acceptance?.commit && `交付提交：${task.acceptance.commit}`,
+            ...checks.map(row => `- ${row.name}：${row.ok ? '通过' : '未通过'}`),
+            task.acceptance?.review ? '独立审查已通过' : '尚未完成验收'].filter(Boolean).join('\n'));
+        }
+        if (args === '--report' && respond !== say) notify(ctx, JSON.stringify({
           taskId:task.id,request:task.options.taskText,mode:task.options.runMode,risk:task.risk,phase:task.phase,
           delivered:task.phase==='accepted' ? task.outputs.development : null,baseline:task.baseline,
           version:task.acceptance?.commit,diffHash:task.acceptance?.diffHash,
@@ -1165,7 +1295,7 @@ ${JSON.stringify({
         }, null, 2));
       });
       if (auto) {
-        webSessionAnchor(pi, ctx);
+        webSessionAnchor(ctx);
         await executeAutopilot(ctx, true);
       }
     });
@@ -1220,7 +1350,14 @@ ${JSON.stringify({
     }
   }
 
-  async function verifyTask(store, cwd, ctx, config) {
+  async function saveManualStop(store, task, ctx, unconfirmed = false) {
+    task.automation ??= {};
+    Object.assign(task.automation,{paused:true,reason:'aborted',...(unconfirmed ? {stopUnconfirmed:true} : {})});
+    await store.save();
+    say(ctx, describeTask(task) + (task.automation.stopUnconfirmed ? ' · 停止未确认，暂不能继续或替换任务' : ' · 已暂停，现场已保存'));
+  }
+
+  async function verifyTask(store, cwd, ctx, config, controller) {
     const task = requireTask(store);
     const commit = await gitVersion(cwd, true);
     const revision = await captureRevision(cwd, task.baseline);
@@ -1247,9 +1384,14 @@ ${JSON.stringify({
       run.rows.push(row);
       await store.save();
       record({ kind: 'gate', name: row.name, ok: row.ok, ms: row.ms, taskId: task.id });
-    }, { beforeGate: async () => {
+    }, { signal:controller.signal, onUnconfirmed:() => {
+      task.automation ??= {};
+      task.automation.stopUnconfirmed = true;
+      controller.abort();
+    }, beforeGate: async () => {
       if (approval.signature !== (await gateApproval(cwd, gates)).signature) throw new Error('门禁执行输入已变化，请重新确认');
     } });
+    if (controller.signal.aborted) return saveManualStop(store,task,ctx);
     const unchanged = approval.signature === (await gateApproval(cwd, gates)).signature;
     const after = unchanged ? await gitVersion(cwd, true).then(() => captureRevision(cwd, task.baseline)).catch(() => undefined) : undefined;
     delete task.pending;
@@ -1259,14 +1401,14 @@ ${JSON.stringify({
     notify(ctx, describeTask(task), task.phase === 'review' ? 'info' : 'warning');
   }
 
-  command('dev-advance', '提交阶段产物并按协议推进', async (args, ctx) => {
+  command('dev-advance', '提交阶段产物并按协议推进', (args, ctx) => managedRun(ctx, async controller => {
     const config = await configuration();
     await projectState(ctx, async (store, cwd) => {
       const task = requireTask(store);
       await ensureNoWorker(store);
       if (task.phase === 'verification') {
         if (args) throw new Error('验证阶段使用 /dev-advance 执行门禁');
-        await verifyTask(store, cwd, ctx, config);
+        await verifyTask(store, cwd, ctx, config, controller);
         return;
       }
       const phase = task.phase;
@@ -1309,14 +1451,14 @@ ${JSON.stringify({
         task.note = await writeApprovedCandidate(await notesDirectory(config, cwd, true), task, evidence.note);
       }
       await store.save();
-      if (task.phase === 'verification') await verifyTask(store, cwd, ctx, config);
+      if (task.phase === 'verification') await verifyTask(store, cwd, ctx, config, controller);
       else notify(ctx, describeTask(task));
     });
-  });
+  }));
 
   async function executeSwarm(jobs, ctx, config) {
     if (!config.allowSwarm) throw new Error('请先为可信项目启用 allowSwarm');
-    await projectState(ctx, async (store, cwd) => {
+    return managedRun(ctx, controller => projectState(ctx, async (store, cwd) => {
       const task = requireTask(store);
       if (task.phase !== 'development' || jobs.some(job => job.jobId)) throw new Error('手动 Swarm 需要开发阶段及显式 task/files 计划');
       await ensureNoWorker(store);
@@ -1345,14 +1487,17 @@ ${JSON.stringify({
         permissions: '隔离工作树中运行项目现有 Git hooks 和签名策略；不修改主工作区' };
       if (!await confirm(ctx, '并行开发并在隔离工作树集成？', JSON.stringify(preview))) return;
       const { Agent } = await import('@earendil-works/pi-agent-core');
-      autopilotController = new AbortController();
-      let result;
-      try {
-        result = await swarmRun({
-          Agent, ctx, cwd, root: dirname(store.path), base, jobs, models, git: readGit, gates,
+      const onUnconfirmed = () => {
+        task.automation ??= {};
+        task.automation.stopUnconfirmed = true;
+        controller.abort();
+      };
+      const result = await swarmRun({
+          Agent, ctx, cwd, root: dirname(store.path), base, jobs, models, gates,
+          git:(directory,args,options)=>readGit(directory,args,{...options,onUnconfirmed}),
           workerLimits: models.map((model,i) => ({role:'worker-'+(i+1),thinking:effectiveThinking(model,'worker-'+(i+1),config,ctx.scopedModels,'low')})),
           policies: jobs.map((_, index) => rolePolicy(config, `worker-${index + 1}`, 'development', task.kind)),
-          maxParallel, timeoutMs, signal: autopilotController.signal,
+          maxParallel, timeoutMs, signal: controller.signal,
           testIntegration: async (integration, checks, options) => {
             const approval = await gateApproval(integration, checks);
             if (!await confirm(ctx, '批准在实际集成版本运行门禁？', JSON.stringify({
@@ -1361,7 +1506,7 @@ ${JSON.stringify({
             const beforeGate = async () => {
               if (approval.signature !== (await gateApproval(integration, checks)).signature) throw new Error('集成门禁执行输入已变化');
             };
-            const results = await executeGates(integration, checks, (message, level) => notify(ctx, message, level), () => {}, { ...options, beforeGate });
+            const results = await executeGates(integration, checks, (message, level) => notify(ctx, message, level), () => {}, { ...options, beforeGate, onUnconfirmed });
             await beforeGate();
             return results;
           },
@@ -1369,21 +1514,22 @@ ${JSON.stringify({
             if (!task.swarmRuns.includes(run)) task.swarmRuns.push(run);
             await store.save();
           }
-        });
-      } finally { autopilotController = undefined; }
+      });
+      const unconfirmed = result.worktrees.some(row=>row.cancellation?.requested && !row.cancellation.confirmed);
+      if (controller.signal.aborted || unconfirmed) await saveManualStop(store,task,ctx,unconfirmed);
       notify(ctx, [
         describeTask(task), result.status, result.directory,
         ...(result.commit ? ['集成提交 ' + result.commit] : []),
         '审查隔离分支后再手动集成。最终验收仍需在主工作区通过门禁。'
       ].join('\n'), result.status === 'integrated' ? 'info' : 'warning');
-    });
+    }));
   }
 
   command('dev-swarm', '在独立 Git Worktree 有界执行 2 到 8 个已授权子任务', async (args, ctx) => {
     await executeSwarm(validateJobs(jsonEvidence(args), safeNote), ctx, await configuration());
   });
 
-  command('dev-agent-review', '启动拥有独立上下文和受限文件工具的审查 Agent', async (args, ctx) => {
+  command('dev-agent-review', '启动拥有独立上下文和受限文件工具的审查 Agent', (args, ctx) => managedRun(ctx, async controller => {
     const input = jsonEvidence(args);
     if (!input || typeof input !== 'object' ||
       !Object.keys(input).every(key => ['files', 'mode', 'model', 'thinking'].includes(key)) ||
@@ -1398,6 +1544,7 @@ ${JSON.stringify({
     await projectState(ctx, async (store, cwd) => {
       const task = requireTask(store);
       if (task.phase !== 'review') throw new Error('完成验证后才能运行独立审查 Agent');
+      await ensureNoWorker(store);
       const commit = await gitVersion(cwd, true);
       const revision = await captureRevision(cwd, task.baseline);
       if (!sameRevision(task.verified, revision) || !await currentGateInputs(task, cwd, gatesFor(config, cwd, task))) {
@@ -1445,7 +1592,7 @@ ${JSON.stringify({
       let requests = 0, toolCalls = 0;
       const deadlineMs = Date.now() + limits.durationMs;
       const reviewOptions = (policy, skills) => ({ policy, skills, diff: revision.diff, deletedFiles: revision.deletedFiles, baselineFiles: revision.originalContents,
-        totalRequestLimit: Math.max(0, limits.requestLimit - requests), totalToolCallLimit: Math.max(0, limits.toolCallLimit - toolCalls), deadlineMs });
+        totalRequestLimit: Math.max(0, limits.requestLimit - requests), totalToolCallLimit: Math.max(0, limits.toolCallLimit - toolCalls), deadlineMs, signal:controller.signal });
       const account = result => {
         requests += result.requests ?? 0;
         toolCalls += result.toolCalls ?? 0;
@@ -1475,7 +1622,7 @@ ${JSON.stringify({
         logAttempt(model,first);
         let result = { ...first, role, ponytail: policy.level };
         overBudget = account(first);
-        if (!overBudget && fallback && !confirmedBlock(first) && ['provider-error', 'rate-limit'].includes(first.failure)) {
+        if (!controller.signal.aborted && !overBudget && fallback && !confirmedBlock(first) && ['provider-error', 'rate-limit'].includes(first.failure)) {
           await store.save();
           const next = await runReviewer(Agent, ctx, fallback, thinkingFor(fallback,role), cwd, task, files, focus, opts());
           logAttempt(fallback,next);
@@ -1488,9 +1635,10 @@ ${JSON.stringify({
         }
         results.push(result);
         // Save the budget and a terminal review outcome in the same state update.
-        if (overBudget || confirmedBlock(result)) break;
+        if (controller.signal.aborted || overBudget || confirmedBlock(result)) break;
         await store.save();
       }
+      if (controller.signal.aborted) return saveManualStop(store,task,ctx,task.modelCalls?.some(row=>row.settled===false));
       const after = await gitVersion(cwd, true).then(() => captureRevision(cwd, task.baseline)).catch(() => undefined);
       if (!sameRevision(revision, after) || !await currentGateInputs(task, cwd, gatesFor(config, cwd, task))) rework(task, 'verification-stale');
       else recordReview(task, results, revision, gatesFor(config, cwd, task), files, { mode: input.mode ?? 'chain' });
@@ -1499,7 +1647,7 @@ ${JSON.stringify({
       notify(ctx, [describeTask(task), ...results.map(result =>
         result.ok ? `${result.model} · ${result.text}` : `${result.model} · 缺少可核对的审查结果`)].join('\n'));
     });
-  });
+  }));
 
   command('dev-ponytail', '按需查看 Ponytail 帮助、评测来源、技术债或发起只读审计', async (args, ctx) => {
     const [action = 'help', ...parts] = args.split(/\s+/).filter(Boolean);
@@ -1602,7 +1750,7 @@ ${JSON.stringify({
     });
   });
 
-  command('dev-abandon', '终止当前任务并保留状态历史', async (args, ctx) => {
+  command('dev-abandon', '终止当前任务并保留状态历史', async (args, ctx, respond) => {
     if (args) throw new Error('用法 /dev-abandon');
     await projectState(ctx, async store => {
       const task = requireTask(store);
@@ -1610,7 +1758,7 @@ ${JSON.stringify({
       if (!await confirm(ctx, '结束此任务？', describeTask(task))) return;
       abandon(task);
       await store.save();
-      notify(ctx, describeTask(task));
+      respond(ctx, describeTask(task) + ' · 已保留历史，不会撤销文件改动');
     });
   });
   command('ship', '预览或执行当前项目的本地质量门禁', async (args, ctx) => {

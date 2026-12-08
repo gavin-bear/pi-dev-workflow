@@ -66,6 +66,8 @@ pi --offline --no-extensions --no-skills --no-context-files \
 /dev --manual 修复取消操作的回归   # 原逐阶段 JSON 流程
 ```
 
+新开 `/dev` 时，如果工作区有未提交或未跟踪改动，会先询问是否继续。拒绝会保留原任务和工作区；允许后直接开工，不会自动提交、暂存或清理已有改动。恢复历史任务、自动合并前的干净工作区要求，以及文件写入范围校验不变。
+
 首次自动执行会要求确认授权范围：精确文件清单（可用 `autopilot.scopes` 限定，含 `createFiles`）、Provider、门禁 argv 与资源上限。Guided 在需求与计划处暂停，拒绝后产物保留，`/dev-resume` 复用。开发 Agent 只能读取和改写已授权文件，写前必须完整读取；工作区出现授权外变更时直接拒绝。风险只能上升：命中高风险路径或内容规则后，需要操作者确认、security 门禁和独立安全审查。取消未确认的开发调用不会被重放；确认进程已结束后用 `/dev-resume` 恢复。
 
 #### 从需求中指定只读文档
@@ -187,7 +189,11 @@ Manual 的显式 Swarm 需要配置 `allowSwarm:true`。支持 2 到 8 个子任
 
 `modelTags` 使用完整模型 ID 与自定义能力组，`modelRequirements.roles` 和 `modelRequirements.tasks` 追加过滤条件。Pi 明确声明的 `reasoning`、`image` 可用于过滤；未知属性和模型名不会自动推断能力。Swarm 可按 `worker-N` 设置模型。通用 `worker` 可提供默认偏好，具体角色的能力和其他强制条件继续生效。开启 `agentFailover` 后，审查模型发生 Provider 错误时，可切到已在确认框列出的候选再试一次；只要已有批次返回真实 BLOCK，就保留阻断结论而不再转移。显式固定的模型保持固定。命令 `/models-config` 和 `/models-stats` 保留。 [Pi 模型注册表](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/src/core/model-registry.ts)
 
-可选 `agentBudgetUsd` 对 Auto/Guided 任务与 Manual 独立审查做保守费用估算，预留可能发生的审查故障转移，缺少标价时拒绝执行。Manual 按源文件与 diff 页数估算全部批次，各角色与故障转移共享请求、工具和总时长上限；实际费用未知或累计超额时，停止后续角色和故障转移，本轮不能用于通过验收。已发现的有效 BLOCK 仍保存并触发返工。预检依据注册表元数据。实际用量在每个审查角色或故障转移尝试结束时核对。主会话、Advisor 与 Manual Swarm 的整单费用仍由 Provider 或其他预算系统管理。审查和 Swarm 的模型用量、工具读取范围及子提交可用 `/dev-state --audit` 核对。
+Auto/Guided 任务不再按固定模型请求数、工具调用数或编排步数停机，这些次数仍可审计。旧配置 `autopilot.maxModelCalls` 和 `autopilot.maxToolCalls` 可保留，但已不生效。连续重复读取同一未变化区间，或阶段反复返回同一暂停原因/无效产物且输入未变化，会暂停；不同分页或输入更新不算重复。
+
+配置 `autopilot.budgetUsd`（未指定时用 `agentBudgetUsd`）后，每次发送模型请求前按模型标价和上下文上限预留该次费用，回复后按实际用量结算。并行 Worker 共用任务额度。价格或历史费用未知时拒发新请求，未确认停止的请求保留预留。执行超时与人工停止不变。
+
+Manual 独立审查仍按源文件与 diff 页数估算全部批次，各角色与故障转移共享请求、工具和总时长上限，可配置 `agentBudgetUsd`。实际费用未知或累计超额时，停止后续角色和故障转移，本轮不能用于通过验收。已发现的有效 BLOCK 仍保存并触发返工。主会话、Advisor 与 Manual Swarm 的整单费用仍由 Provider 或其他预算系统管理。审查和 Swarm 的模型用量、工具读取范围及子提交可用 `/dev-state --audit` 核对。
 
 ## Ponytail 工程策略
 

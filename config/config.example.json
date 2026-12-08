@@ -19,8 +19,6 @@
     "roles": {}
   },
   "autopilot": {
-    "maxModelCalls": 32,
-    "maxToolCalls": 160,
     "maxDurationMs": 600000,
     "integration": "review-before-merge",
     "protectedBranches": [],

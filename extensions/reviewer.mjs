@@ -153,6 +153,7 @@ export function reviewReader(cwd, files, options = {}) {
 function classify(error) {
   const status = error?.status ?? error?.statusCode ?? error?.response?.status;
   const text = [error?.name, error?.code, error?.message, error?.errorMessage, typeof error === 'string' ? error : ''].join(' ');
+  if (error?.code === 'budget') return 'budget';
   if (error?.name === 'AbortError' || /\babort(?:ed|error)?\b|cancelled|canceled/i.test(text)) return 'aborted';
   if (Number(status) === 429 || /\b429\b|rate.?limit|too many requests|quota exceeded/i.test(text)) return 'rate-limit';
   if (/context.{0,30}(?:limit|length|exceed|window)|too many tokens|prompt.{0,20}too long|maximum.{0,20}tokens/i.test(text)) return 'context-limit';
@@ -192,6 +193,23 @@ export async function runChild(Agent, ctx, options) {
   const { model, thinking, tools = [], systemPrompt, input, signal } = options;
   const limits = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, options[key] ?? value]));
   let requests = 0, toolCalls = 0, transmitted = false, child, failure, timeout, externalAbort, promptSettled = false;
+  let lastRead, repeatedReads = 0, pendingRequest = false, reportedResponses = 0, unsubscribe;
+  const assistantMessages = () => (child?.state?.messages ?? []).filter(message => message.role === 'assistant');
+  const modelProgress = row => {
+    try { options.modelProgress?.(row); } catch { /* 对话展示不能影响调用结果 */ }
+  };
+  const reportResponse = message => {
+    if (reportedResponses >= requests) return;
+    const text = message.content?.filter(part => part.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n');
+    modelProgress({ state: 'returned', request: ++reportedResponses, stopReason: message.stopReason,
+      text: ['stop', 'length', 'toolUse'].includes(message.stopReason) ? text : undefined });
+  };
+  const settleRequest = async () => {
+    if (!pendingRequest) return;
+    pendingRequest = false;
+    const message = assistantMessages()[requests - 1];
+    await options.requestBudget.settle(childUsage(message ? [message] : [], model, 1));
+  };
   const controller = new AbortController();
   const cancellation = { requested: false, reason: undefined, confirmed: false };
   let cancelled;
@@ -213,14 +231,14 @@ export async function runChild(Agent, ctx, options) {
         async execute(id, args, toolSignal, ...rest) {
           if (controller.signal.aborted || toolSignal?.aborted) { cancel('signal'); return failed('Child cancelled.', 'aborted'); }
           if (failure) return failed('Child already failed.', failure);
-          if (++toolCalls > limits.toolCallLimit) {
+          if (++toolCalls > limits.toolCallLimit && !options.unlimitedCalls) {
             failure = 'tool-call-limit';
             return failed('Child tool-call limit reached.', failure);
           }
           const started = Date.now();
-          let ok = false;
+          let ok = false, resultDetails;
           const report = state => {
-            try { options.toolProgress?.({name:tool.name,state,ms:Date.now()-started}); }
+            try { options.toolProgress?.({name:tool.name,state,ms:Date.now()-started,args,details:resultDetails}); }
             catch { /* 进度界面不影响工具执行 */ }
           };
           report('started');
@@ -233,6 +251,20 @@ export async function runChild(Agent, ctx, options) {
               failure ??= ['permission', 'aborted', 'rate-limit', 'provider-error', 'context-limit'].includes(category) ? category : 'tool-error';
               return failed('Child tool execution failed.', failure);
             }
+            const page = result?.details;
+            resultDetails = page;
+            if (options.stopRepeatedReads && tool.name === 'read_review_file' && page?.sha256) {
+              const identity = JSON.stringify([page.path, page.source, page.offset, page.end, page.version, page.sha256]);
+              repeatedReads = identity === lastRead ? repeatedReads + 1 : 1;
+              lastRead = identity;
+              if (repeatedReads >= 3) {
+                failure = 'no-progress';
+                return failed('连续三次读取同一未变化的文件区间。', failure);
+              }
+            } else {
+              lastRead = undefined;
+              repeatedReads = 0;
+            }
             ok = true;
             return result;
           } catch (error) {
@@ -243,21 +275,38 @@ export async function runChild(Agent, ctx, options) {
           }
         }
       }));
+      const dispatch = (selected, context, streamOptions) => {
+        if (controller.signal.aborted || streamOptions?.signal?.aborted) throw new Error('Child aborted.');
+        if (!options.unlimitedCalls && requests >= limits.maxTurns) { failure = 'turn-limit'; throw new Error('Child turn limit reached.'); }
+        requests++;
+        modelProgress({ state: 'started', request: requests });
+        try {
+          const combined = streamOptions?.signal ? AbortSignal.any([controller.signal, streamOptions.signal]) : controller.signal;
+          const stream = ctx.modelRegistry.streamSimple(selected, context, { ...streamOptions, signal: combined, maxTokens: limits.maxOutput });
+          transmitted = true;
+          return stream;
+        } catch (error) { failure ??= classify(error); throw new Error('Child provider failed.'); }
+      };
       child = new Agent({
         initialState: { systemPrompt, model, thinkingLevel: thinking, tools: guardedTools },
-        streamFn: (selected, context, streamOptions) => {
-          if (controller.signal.aborted) throw new Error('Child aborted.');
-          if (requests >= limits.maxTurns) { failure = 'turn-limit'; throw new Error('Child turn limit reached.'); }
-          requests++;
+        streamFn: options.requestBudget ? async (selected, context, streamOptions) => {
           try {
-            const combined = streamOptions?.signal ? AbortSignal.any([controller.signal, streamOptions.signal]) : controller.signal;
-            const stream = ctx.modelRegistry.streamSimple(selected, context, { ...streamOptions, signal: combined, maxTokens: limits.maxOutput });
-            transmitted = true;
-            return stream;
-          } catch (error) { failure ??= classify(error); throw new Error('Child provider failed.'); }
-        },
+            await settleRequest();
+            if (controller.signal.aborted || streamOptions?.signal?.aborted) throw new Error('Child aborted.');
+            await options.requestBudget.reserve(selected, limits.maxOutput);
+            if (controller.signal.aborted || streamOptions?.signal?.aborted) {
+              await options.requestBudget.settle({ costKnown: true, cost: 0 });
+              throw new Error('Child aborted.');
+            }
+            pendingRequest = true;
+            return dispatch(selected, context, streamOptions);
+          } catch (error) { failure ??= classify(error); throw error; }
+        } : dispatch,
         toolExecution: 'sequential',
-        finishTurn: () => requests >= limits.maxTurns || failure ? { action: 'end' } : undefined
+        finishTurn: () => failure || (!options.unlimitedCalls && requests >= limits.maxTurns) ? { action: 'end' } : undefined
+      });
+      if (options.modelProgress) unsubscribe = child.subscribe?.(event => {
+        if (event.type === 'message_end' && event.message?.role === 'assistant') reportResponse(event.message);
       });
       externalAbort = () => cancel('signal');
       signal?.addEventListener('abort', externalAbort, { once: true });
@@ -279,8 +328,17 @@ export async function runChild(Agent, ctx, options) {
   } finally {
     clearTimeout(timeout);
     if (externalAbort) signal?.removeEventListener('abort', externalAbort);
+    unsubscribe?.();
   }
-  const messages = (child?.state?.messages ?? []).filter(message => message.role === 'assistant');
+  if (promptSettled) {
+    try { await settleRequest(); }
+    catch (error) { failure ??= classify(error); }
+  }
+  const messages = assistantMessages();
+  if (options.modelProgress) {
+    for (const message of messages.slice(reportedResponses, requests)) reportResponse(message);
+    while (reportedResponses < requests) modelProgress({ state: 'returned', request: ++reportedResponses, stopReason: failure ?? 'missing-response' });
+  }
   const final = messages.at(-1);
   for (const message of messages) {
     if (message.stopReason === 'error') failure ??= classify(message.errorMessage ?? message);
@@ -292,7 +350,9 @@ export async function runChild(Agent, ctx, options) {
   if (suspectedSecret.test(text)) { failure ??= 'unsafe-output'; text = ''; }
   if (failure) text = ''; // Never return provider error bodies or partial apparent PASS responses.
   cancellation.confirmed = cancellation.requested && promptSettled;
-  return { ok: !failure, failure, text, requests, transmitted, toolCalls: Math.min(toolCalls, limits.toolCallLimit), usage: childUsage(messages, model, requests), cancellation };
+  const usage = failure === 'budget' && requests === 0 ? combineUsage([{ costKnown: true, tokenUsageKnown: true, knownCost: 0 }]) :
+    childUsage(failure === 'budget' ? messages.slice(0, requests) : messages, model, requests);
+  return { ok: !failure, failure, text, requests, transmitted, toolCalls: options.unlimitedCalls ? toolCalls : Math.min(toolCalls, limits.toolCallLimit), usage, cancellation };
 }
 
 const severityRank = { info: 0, low: 1, medium: 2, high: 3, critical: 4 };
@@ -347,7 +407,7 @@ export async function runReviewer(Agent, ctx, model, thinking, cwd, task, files,
   const totalToolCallLimit = options.totalToolCallLimit ?? Number.MAX_SAFE_INTEGER;
   const deadlineMs = options.deadlineMs ?? Infinity;
   const remainingMs = () => deadlineMs - Date.now();
-  const exhausted = () => requests >= totalRequestLimit || toolCalls >= totalToolCallLimit || remainingMs() <= 0;
+  const exhausted = () => remainingMs() <= 0 || (!options.unlimitedCalls && (requests >= totalRequestLimit || toolCalls >= totalToolCallLimit));
   const batchSize = Math.min(options.batchSize ?? 4, toolCallLimit);
   const pageBytes = Math.min(options.pageBytes ?? maxFileBytes, batchBytes);
   const plans = [];
@@ -415,7 +475,7 @@ export async function runReviewer(Agent, ctx, model, thinking, cwd, task, files,
     if (ok) successfulRanges.push(...plan.ranges);
     else failure ??= outcome.failure ?? 'missing-review-evidence';
     batches.push({ ...outcome, ok, verdict: report?.verdict, failure: ok ? undefined : outcome.failure ?? 'missing-review-evidence', files: [...new Set(plan.ranges.map(range => range.path))] });
-    if (['aborted', 'budget'].includes(outcome.failure)) { failure = outcome.failure; break; }
+    if (['aborted', 'budget', 'no-progress'].includes(outcome.failure)) { failure = outcome.failure; break; }
   }
   await reader?.validate();
   if (remainingMs() <= 0) failure ??= 'budget';

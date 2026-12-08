@@ -127,7 +127,7 @@ async function harness(t) {
   };
 }
 
-test('聊天启动、只读查询，停止后换任务且不混入未提交改动', async t => {
+test('聊天启动和只读查询；工作区有未提交改动时确认后才替换已暂停任务', async t => {
   const h = await harness(t);
   await h.configure({});
   assert.equal(await h.input('继续'), undefined);
@@ -145,14 +145,29 @@ test('聊天启动、只读查询，停止后换任务且不混入未提交改�
   });
   const dirty=join(h.cwd,'uncommitted.txt');
   await writeFile(dirty,'旧任务现场');
+  const confirmations=[];
+  let approved=false;
+  h.ctx.ui.confirm=async (title,detail)=>{ confirmations.push({title,detail}); return approved; };
   await h.input('dev 新任务');
-  assert.match(h.displayed.at(-1).message.content,/未提交改动/);
-  await rm(dirty);
+  assert.match(confirmations[0].title,/未提交改动/);
+  assert.ok(confirmations[0].detail.includes(old.slice(0,8)));
+  assert.match(h.messages.at(-1).message,/已取消开工/);
+  await withProjectState(stateRoot,h.cwd,async store=>{
+    assert.equal(store.task.id,old);
+    assert.deepEqual(await store.pausedTasks(),[]);
+  });
+  approved=true;
   await h.input('dev 新任务');
   await withProjectState(stateRoot,h.cwd,async store=>{
     assert.notEqual(store.task.id,old);
     assert.equal((await store.pausedTasks())[0].id,old);
   });
+  assert.equal(confirmations.length,2);
+  assert.equal(await readFile(dirty,'utf8'),'旧任务现场');
+  await h.run('dev-abandon');
+  await h.input(`继续 ${old.slice(0,8)}`);
+  assert.match(h.displayed.at(-1).message.content,/恢复历史任务前，工作区必须没有未提交改动/);
+  assert.equal(confirmations.length,3);
 });
 
 test('/dev-state reads an active approval snapshot without acquiring or removing its lock', async t => {
@@ -469,6 +484,7 @@ async function trackScopeOverflow(h) {
 test('Guided and Auto scope preflight does not create a task; Manual still works', async t => {
   const h = await harness(t);
   await trackScopeOverflow(h);
+  h.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'scope overflow');
   await h.configure({ defaultRunMode: 'guided' });
   h.ctx.ui.confirm = async () => assert.fail('Preflight should not request approval');
   for (const args of ['调整组件标签', '--auto 调整组件标签']) {
@@ -497,8 +513,11 @@ test('document discovery prompts before persisting a new Guided or Auto task', a
   const h = await harness(t);
   await trackScopeOverflow(h);
   await mkdir(join(h.cwd, 'docs/bloom'), { recursive: true });
-  await writeFile(join(h.cwd, '.gitignore'), 'docs/\n');
+  const ignoreFile = join(h.cwd, '.gitignore');
+  await writeFile(ignoreFile, (await readFile(ignoreFile, 'utf8')) + 'docs/\n');
   await writeFile(join(h.cwd, 'docs/bloom/guide.md'), 'document');
+  h.git('add', '.gitignore');
+  h.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'scope and ignored documents');
   const request = '根据「docs/bloom」更新标签';
   const prompts = [];
   h.ctx.ui.confirm = async (title, detail) => { prompts.push({ title, detail }); return false; };

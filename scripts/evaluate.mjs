@@ -215,6 +215,7 @@ try {
     const spec=project ? {task:project.objective,edits,browserGate:project.browserGate} : scenarios[name];
     const scope=project?.files ?? Object.keys(spec.edits);
     const arm=suite.arm, plain=arm==='plain', baselineOnly=['baseline','negative'].includes(arm);
+    const budgetUsd=arm==='budget'?0.02:undefined;
     const raw=rawEvidence?join(output,id+'-evidence'):null;
     const execution={id,scenario:name,objective:spec.task,suite:suiteName,arm,status:'running',started,piVersion,nodeVersion:process.versions.node,
       baseline,contract:digest(project ?? {scenario:name,task:spec.task,scope,security:spec.security??false,checkBody}),
@@ -224,7 +225,7 @@ try {
         skill:arm==='skill-on'?'superpowers-debug@22f0b463e7a5e579904dd6211a520321035526f7':'default',
         schedule:arm==='single'?'single':'adaptive',models:arm==='role-split'?['fixture/reviewer','fixture/second']:['fixture/reviewer'],
         knowledge:spec.knowledge && arm!=='knowledge-off'?'approved-fixture':'off',history:'fresh-project',
-        scope,budgets:{requests:arm==='budget'?1:40,tools:100,durationMs:maxDuration},provider:'fixture',thinking:'off',
+        scope,budgets:{usd:budgetUsd??null,durationMs:maxDuration},provider:'fixture',thinking:'off',
         runtime:{workflowVersion,fixtureDigest,platform:process.platform,arch:process.arch,git:git(repo,'--version'),
           ...(project?{projectScopeDigest,gateInputs,projectGates:project.gates.map(gate=>gate.name),
             ...(browserGate?{browserVerifier:behaviorImplementation}:{})}:{})}},
@@ -246,7 +247,7 @@ try {
       const behavior={name:'Behavior',argv:[process.execPath,gatePath,name]};
       const gates=project?.gates ?? (spec.security ? [behavior,{...behavior,name:'Security',tier:'security'}] : [behavior]);
       const caseEnv={...env,PI_DEV_WORKFLOW_CONFIG:config,PI_DEV_WORKFLOW_STATE_DIR:state,
-        PI_DEV_EVAL_CASE:name,PI_DEV_EVAL_ARM:arm};
+        PI_DEV_EVAL_CASE:name,PI_DEV_EVAL_ARM:arm,PI_DEV_FIXTURE_BUDGET_PRICING:budgetUsd?'1':'0'};
       if (project) {
         caseEnv.PI_DEV_EVAL_REFERENCE=JSON.stringify(spec);
         caseEnv.PI_DEV_PROJECT_SCOPE=JSON.stringify(scope);
@@ -255,7 +256,7 @@ try {
       if (['skill-on','skill-off'].includes(arm)) caseEnv.PI_DEV_EVAL_EXPECT_SKILL=arm==='skill-on'?'1':'0';
       const settings={allowProviders:['fixture'],allowSwarm:true,ponytail:{enabled:arm!=='ponytail-off'},
         models:{byRole:{worker:['fixture/reviewer'],...(arm==='role-split'?{'worker-2':['fixture/second']}:{})}},
-        autopilot:{scopes:{[cwd]:{files:scope}},maxDurationMs:maxDuration,maxModelCalls:arm==='budget'?1:40,maxToolCalls:100},
+        autopilot:{scopes:{[cwd]:{files:scope}},maxDurationMs:maxDuration,...(budgetUsd?{budgetUsd}:{})},
         gates:{[cwd]:gates},...(spec.knowledge && arm!=='knowledge-off' ? {obsidian:{workspace:cwd,vault,project:'eval'}} : {})};
       if(settings.obsidian){
         const notes=join(vault,'Pi-Dev','eval');

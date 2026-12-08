@@ -4,7 +4,7 @@
 
 | # | 强制场景 | 覆盖证据 | 层级 |
 | --- | --- | --- | --- |
-| 1 | 简单任务端到端 | `autopilot-runtime.test.mjs`「default request budget completes the real seven-phase happy path」；RPC `--auto --single` 到 accepted | 包内 + 真实 Pi 夹具 |
+| 1 | 简单任务端到端 | `autopilot-runtime.test.mjs`「multiple requests per stage complete the real seven-phase happy path」；RPC `--auto --single` 到 accepted | 包内 + 真实 Pi 夹具 |
 | 2 | 复杂功能 Swarm | `swarm.test.mjs` 22 项（2–8 Worker、所有权互斥、冲突、取消）；RPC 三 Worker 集成与 cherry-pick | 包内 + 真实 Pi 夹具 |
 | 3 | 验证失败返工 | RPC 真实门禁 exit 7→修复→复验，`verificationRound: 2`；`orchestrator.test.mjs` 失败类别暂停 | 真实 Pi 夹具 |
 | 4 | 高风险保护 | RPC `--auto --eco --single` 高风险拒绝→恢复→security 门禁 + security-reviewer；runtime 高风险路径拒绝与内容升级用例 | 包内 + 真实 Pi 夹具 |

@@ -24,7 +24,7 @@ export default function fixture(pi) {
     api: 'fixture-api',
     models: ['reviewer', 'second', 'fails', 'over-budget-block', 'learner'].map(id => ({
       id, name: 'Deterministic ' + id, reasoning: false, input: ['text'],
-      cost: { input: ['over-budget-block','learner'].includes(id) ? 1 : 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32000, maxTokens: 4096
+      cost: { input: process.env.PI_DEV_FIXTURE_BUDGET_PRICING === '1' || ['over-budget-block','learner'].includes(id) ? 1 : 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32000, maxTokens: 4096
     })),
     streamSimple(model, context) {
       const stream = createAssistantMessageEventStream();

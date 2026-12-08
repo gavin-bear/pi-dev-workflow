@@ -135,7 +135,7 @@ test('auto completes using real Git/shell evidence and saves complete acceptance
   assert.equal((await f.saved()).automation.inFlight, null);
   assert.equal(f.task.automation.paused, false);
   assert.ok(f.task.automation.elapsedMs >= 0);
-  assert.equal(f.task.automation.limits.maxSteps, 40);
+  assert.ok(f.task.automation.steps > 0);
 });
 
 // Catches losing nonzero gate evidence or blindly repeating the initial prompt.
@@ -348,17 +348,18 @@ for (const stage of ['development', 'learning']) test(`invalid ${stage} evidence
   assert.equal(f.task.acceptance, undefined);
 });
 
-// Catches unbounded execution and automatic budget resetting on resume.
-test('step limit persists across resume until the operator changes it', async t => {
+test('legacy step limits do not block resumed work; step counts remain observable', async t => {
   const f = await fixture(t);
-  f.task.automation = { limits: { maxSteps: 1 } };
-  await runAutopilot(f.task, f.io);
-  assert.equal(f.task.phase, 'design');
-  assert.equal(f.task.automation.reason, 'budget');
+  engine.advance(f.task, generated.requirements);
+  f.task.automation = { paused: true, reason: 'budget', steps: 40, limits: { maxSteps: 40 } };
+  await f.io.save();
   await f.reload();
   await runAutopilot(f.task, f.io);
-  assert.equal(f.task.phase, 'design');
-  assert.equal(f.calls.filter(call => call === 'requirements').length, 1);
+  assert.equal(f.task.phase, 'accepted');
+  assert.equal(f.task.automation.reason, null);
+  assert.ok(f.task.automation.steps > 40);
+  assert.equal(f.task.automation.limits.maxSteps, undefined);
+  assert.equal(f.calls.includes('requirements'), false);
 });
 
 // Catches running a mutating operation without a durable inFlight checkpoint.

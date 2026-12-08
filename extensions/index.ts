@@ -932,11 +932,11 @@ ${JSON.stringify({
             show(phase, text, {announce:true,separate:true});
           },
           phaseCompleted: phase => show(phase, `${phaseLabel(phase)} · 本步执行结束`, {announce:true,separate:false}),
-          progress: ({phase,role,model,thinking,remainingCalls,gate,detail})=>{
+          progress: ({phase,role,model,thinking,gate,detail})=>{
             if (detail) { detailProgress(detail); return; }
             task.automation.currentGate=gate;
             const text = gate ? `${phaseLabel(phase)} · 运行门禁 ${gate}` :
-              `${phaseLabel(phase)} · ${role} · ${model} · Thinking ${thinking} · 剩余请求 ${remainingCalls}`;
+              `${phaseLabel(phase)} · ${role} · ${model} · Thinking ${thinking}`;
             ctx.ui.setStatus('pi-dev-workflow', text);
             detailProgress(text);
           },
@@ -995,7 +995,9 @@ ${JSON.stringify({
           ' · 门禁 '+task.acceptance.verification.rows.length+' 项 · 独立审查通过 · 可说「给我验收报告」' : '';
         const summary = describeTask(task) + finish + (task.automation?.stopUnconfirmed ? ' · 停止未确认：禁止继续或替换任务' :
           task.automation?.paused ? ' · 已暂停 · ' + task.automation.reason +
-            (signal.aborted ? ' · 已保留现场，未执行后续步骤' : '') + ' · 直接说「继续」或用 dev 开新任务' : '');
+            (signal.aborted ? ' · 已保留现场，未执行后续步骤' : '') +
+            (task.automation.reason === 'budget' ? ` · ${task.automation.detail} · 请先排除预算阻塞，或用 dev 拆分任务` :
+              task.automation.reason === 'no-progress' ? ` · ${task.automation.detail}` : ' · 直接说「继续」或用 dev 开新任务') : '');
         timeline.finish(summary);
         flush();
         notify(ctx, summary);
@@ -1064,7 +1066,7 @@ ${JSON.stringify({
       scheduling: '实际实施默认 Single。Swarm 需要已批准且文件所有权互斥的任务规划。', model: modelKey(model),
       ponytail: { enabled: config.ponytail?.enabled !== false, review: rolePolicy(config, 'reviewer', 'review', plan.kind).level },
       thinking: model?.reasoning ? options.thinking ?? 'medium' : 'off', skills: previewSkills,
-      budget: { maxUsd:config.autopilot?.budgetUsd ?? config.agentBudgetUsd ?? null, maxToolCalls:config.autopilot?.maxToolCalls ?? 160, estimate: 'unknown until source context and actual usage', maxModelCalls: config.autopilot?.maxModelCalls ?? 32 },
+      budget: { maxUsd:config.autopilot?.budgetUsd ?? config.agentBudgetUsd ?? null, maxDurationMs:config.autopilot?.maxDurationMs ?? 600000, callCounts: 'tracked, not capped' },
       permissions: config.autopilot?.scopes?.[cwd] ?? '待授权的项目文件范围；无 Bash、网络或状态文件工具',
       approvals: ['文件及 Provider 与门禁', ...(config.allowSwarm && !options.single ? ['工作项、写入范围、模型与快进集成','隔离集成门禁','主工作区正式门禁'] : []), ...(mode === 'guided' ? ['需求', '实施计划'] : []), ...(plan.risk ? ['高风险实施', '安全审查'] : [])],
       gates: gatesFor(config, cwd), requestedBrowserGate:options.requiredBrowser ?? null, knowledgeScope: config.obsidian ? '仅当前项目明确批准的范围' : '未配置',
@@ -1075,14 +1077,11 @@ ${JSON.stringify({
   const taskEntry = 'pi-dev-workflow/task';
   const rememberTask = task => pi.appendEntry(taskEntry, {id:task.id});
   const taskHelp = '开发工作流会在这里更新计划、开发、验证和审查。\n\n直接说「继续」「做到哪了」「刚才为什么停了」「给我验收报告」「先不做这个了」。在 Pi Web 点击「停止」可暂停；用 `dev 任务描述` 开新任务。';
-  async function replacePausedTask(store, cwd) {
+  async function ensureTaskCanBeReplaced(store) {
     if (!store.task || terminal(store.task.phase)) return;
     await ensureNoWorker(store);
     if (!store.task.automation?.paused || store.task.modelCalls?.some(row => row.settled === false)) {
       throw new Error('当前工作区还有未停止的任务，请先停止或结束该任务');
-    }
-    if (await readGit(cwd,['status','--porcelain=v1','-z','--untracked-files=all'])) {
-      throw new Error('当前工作区有未提交改动。为避免混入新任务，请先保留现场，或在独立工作树开工');
     }
   }
   async function resumeConversation(args, ctx) {
@@ -1102,7 +1101,7 @@ ${JSON.stringify({
         }
         selected = matching[0];
         if (current?.id !== selected.id) {
-          await replacePausedTask(store,cwd);
+          await ensureTaskCanBeReplaced(store);
           if (await readGit(cwd,['status','--porcelain=v1','-z','--untracked-files=all'])) throw new Error('恢复历史任务前，工作区必须没有未提交改动');
           controller.signal.throwIfAborted();
           await store.save(selected,{replacePaused:true});
@@ -1127,9 +1126,20 @@ ${JSON.stringify({
       throw new Error('独立静态审查请用 /review。受管任务在 review 阶段提交验收证据');
     }
     const created = await projectState(ctx, async (store, cwd) => {
-      await replacePausedTask(store,cwd);
+      await ensureTaskCanBeReplaced(store);
       controller.signal.throwIfAborted();
       webSessionAnchor(ctx, commandText, false);
+      if (await readGit(cwd,['status','--porcelain=v1','-z','--untracked-files=all'])) {
+        const replacing = store.task && !terminal(store.task.phase);
+        const approved = await confirm(ctx, '工作区有未提交改动，仍要开新任务吗？',
+          '已有改动会留在工作区，可能进入新任务的审查差异。继续不会提交、暂存或丢弃这些改动，也不会跳过写入范围校验或合并门禁。' +
+          (replacing ? ` 当前已暂停任务 ${store.task.id.slice(0,8)} 会在新任务创建后归档。` : ''));
+        if (!approved) {
+          notify(ctx, '已取消开工，保留工作区和原任务。');
+          return;
+        }
+      }
+      controller.signal.throwIfAborted();
       say(ctx, taskHelp);
       let documents;
       if (options.runMode !== 'manual') {
@@ -1257,7 +1267,9 @@ ${JSON.stringify({
             state.state === 'stop-unconfirmed' ? '停止未确认，暂不能继续或替换任务' :
             state.state === 'paused' || state.state === 'stale' ? `未继续运行 · ${state.reason ?? '上次执行中断'}` :
             state.observation === 'live' ? '正在运行' : '已保存的任务快照',
-          !['accepted','abandoned','blocked'].includes(state.phase) && state.state !== 'stop-unconfirmed' && state.observation !== 'live' ? '直接说「继续」恢复' : '',
+          !['accepted','abandoned','blocked'].includes(state.phase) && state.state !== 'stop-unconfirmed' && state.observation !== 'live' ?
+            state.reason === 'budget' ? '请先排除预算阻塞；预算不变时，「继续」不会重置用量' :
+              state.reason === 'no-progress' ? '请先检查重复的调用或产物，调整输入后再恢复' : '直接说「继续」恢复' : '',
           `状态路径 ${join(projectDirectory(root,cwd),'current.json')}`
         ].filter(Boolean).join('\n'));
         return;

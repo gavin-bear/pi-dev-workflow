@@ -224,6 +224,48 @@ try {
   await client.close();
   git('add', 'app.txt');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'operator accepts guided fixture update');
+
+  const dirtyApproval = record => record.title.includes('工作区有未提交改动');
+  const originalApp = await readFile(join(cwd, 'app.txt'));
+  await writeFile(join(cwd, 'app.txt'), 'operator local changes\n');
+  await writeFile(join(cwd, 'local-draft.txt'), 'untracked draft\n');
+  const status = () => execFileSync('git', ['status', '--porcelain=v1'], { cwd, env, encoding:'utf8' });
+  const originalStatus = status();
+  client = launch();
+  let since = confirmations.length;
+  confirmRequest = record => !record.title.includes('requirements');
+  await client.prompt('/dev Update widget with guidance', /已暂停 · requirements/);
+  assert.equal(confirmations.slice(since).filter(dirtyApproval).length, 1);
+  const currentTask = async () => {
+    const notice = await client.prompt('/dev-state --audit', /"taskId"/);
+    return JSON.parse(notice.slice(notice.indexOf('\n{') + 1)).observation.taskId;
+  };
+  const pausedTaskId = await currentTask();
+  since = confirmations.length;
+  confirmRequest = record => !dirtyApproval(record);
+  await client.prompt('/dev --manual Open another task', /已取消开工/);
+  assert.equal(await currentTask(), pausedTaskId);
+  const rejected = confirmations.slice(since).filter(dirtyApproval);
+  assert.equal(rejected.length, 1);
+  assert.match(rejected[0].message, new RegExp(pausedTaskId.slice(0, 8)));
+  assert.equal(status(), originalStatus);
+  since = confirmations.length;
+  confirmRequest = () => true;
+  await client.prompt('/dev --manual Open another task', /requirements/);
+  assert.notEqual(await currentTask(), pausedTaskId);
+  assert.equal(confirmations.slice(since).filter(dirtyApproval).length, 1);
+  assert.equal(status(), originalStatus);
+  assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'operator local changes\n');
+  assert.equal(await readFile(join(cwd, 'local-draft.txt'), 'utf8'), 'untracked draft\n');
+  since = confirmations.length;
+  await client.prompt('/dev --manual Do not replace an active task', /还有未停止的任务/);
+  assert.equal(confirmations.slice(since).filter(dirtyApproval).length, 0);
+  await client.prompt('/dev-abandon', /abandoned/);
+  await client.close();
+  await writeFile(join(cwd, 'app.txt'), originalApp);
+  await rm(join(cwd, 'local-draft.txt'));
+  console.log('Dirty workspace confirmation RPC PASS');
+
   const security = { name: 'Fixture security', tier: 'security', argv: [process.execPath, '-e', 'process.exit(0)'] };
   configOverrides = { gates: { [cwd]: [gate, security] } };
   await saveConfig();
@@ -454,7 +496,7 @@ try {
     git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm',scenario);
     const branchHead = () => execFileSync('git',['rev-parse','HEAD'],{cwd,env,encoding:'utf8'}).trim();
     configOverrides = {allowProviders:['fixture'],modelTags:{'fixture/reviewer':['primary'],'fixture/second':['secondary']},
-      autopilot:{maxModelCalls:scenario==='budget'?7:48},
+      autopilot:scenario==='budget'?{budgetUsd:0.02}:{budgetUsd:1},
       gates:{[cwd]:[{name:'Pair gate',argv:[process.execPath,'-e', scenario==='failed-gate' ?
         "process.exit(require('fs').readFileSync('app.txt','utf8')==='auto repaired\\n'?0:7)" : 'process.exit(0)']}]}};
     // Ensure the second worker also has real work after the previous accepted task.
@@ -464,7 +506,9 @@ try {
     const initial = branchHead();
     await saveConfig();
     if (scenario==='interrupted') env.PI_DEV_FIXTURE_STOP_WORKER='1';
+    if (scenario==='budget') env.PI_DEV_FIXTURE_BUDGET_PRICING='1';
     client=launch();
+    delete env.PI_DEV_FIXTURE_BUDGET_PRICING;
     if (scenario==='interrupted') {
       const child = processHandle;
       await assert.rejects(client.prompt('/dev --auto Implement fixture pair interrupted',/accepted/),/Pi exited 87/);

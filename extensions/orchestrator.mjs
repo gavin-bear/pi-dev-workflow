@@ -1,6 +1,7 @@
 import * as engine from './engine.mjs';
 import { safeNote, validProjectFile } from './core.mjs';
 import { failureEvidence } from './autopilot-runtime.mjs';
+import { digest } from './revision.mjs';
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const files = value => Array.isArray(value) && value.every(validProjectFile);
@@ -28,7 +29,7 @@ function failureCategory(error) {
   if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') return 'aborted';
   if (['EACCES', 'EPERM'].includes(error?.code)) return 'permission';
   const categories = ['environment', 'permission', 'budget', 'model-unavailable', 'aborted', 'high-risk', 'in-flight',
-    'invalid-evidence', 'revision-changed', 'review-incomplete', 'model-pause'];
+    'invalid-evidence', 'revision-changed', 'review-incomplete', 'model-pause', 'no-progress'];
   return [error?.category, error?.kind, error?.code, error?.failure].find(value => categories.includes(value)) ?? 'environment';
 }
 
@@ -61,7 +62,7 @@ export async function runAutopilot(task, io) {
   automation.steps ??= 0;
   automation.attempts ??= {};
   automation.limits ??= {};
-  automation.limits.maxSteps ??= 40;
+  delete automation.limits.maxSteps;
   automation.inFlight ??= null;
   automation.paused = false;
   automation.reason = null;
@@ -95,14 +96,19 @@ export async function runAutopilot(task, io) {
     check();
     return approved;
   };
+  let attemptedGeneration, attemptedArtifact;
+  const repeatedGenerationMessage = '同一阶段在输入未变化时连续三次返回同一暂停原因或无效产物。请更新项目输入或模型后再试。';
   const invoke = async (phase, action) => {
     check();
+    attemptedGeneration = ['brief', 'requirements', 'design', 'planning'].includes(phase) ? task.phase : undefined;
+    attemptedArtifact = undefined;
     automation.inFlight = phase;
     automation.attempts[phase] = (automation.attempts[phase] ?? 0) + 1;
     await save();
     check();
     io.phaseStarted?.(phase);
     const result = await action();
+    if (attemptedGeneration && result !== undefined && !Object.hasOwn(result ?? {}, 'pause')) attemptedArtifact = digest(result);
     check();
     operationalFailure(result);
     if (object(result) && Object.hasOwn(result, 'pause')) {
@@ -112,7 +118,11 @@ export async function runAutopilot(task, io) {
     io.phaseCompleted?.(phase);
     return result;
   };
-  const complete = async () => { automation.inFlight = null; await save(); };
+  const complete = async () => {
+    automation.inFlight = null;
+    if (automation.retryGuard?.phase !== task.phase) delete automation.retryGuard;
+    await save();
+  };
   const snapshot = async () => {
     check();
     const revision = await io.snapshot();
@@ -164,9 +174,13 @@ export async function runAutopilot(task, io) {
     if (mode === 'manual') await pause('manual', 'Continue this task through manual phase commands');
     else if (!['auto', 'guided'].includes(mode)) await pause('invalid-evidence', 'Unknown execution mode');
     else {
-      requireEvidence(Number.isSafeInteger(automation.limits.maxSteps) && automation.limits.maxSteps > 0 &&
-        (automation.limits.maxElapsedMs == null || (Number.isFinite(automation.limits.maxElapsedMs) && automation.limits.maxElapsedMs > 0)),
-      'Invalid automation limits');
+      requireEvidence(automation.limits.maxElapsedMs == null || (Number.isFinite(automation.limits.maxElapsedMs) && automation.limits.maxElapsedMs > 0),
+        'Invalid automation limits');
+      const repeated = automation.retryGuard;
+      if (repeated?.phase === task.phase && repeated.count >= 3 && !automation.pending && typeof io.generationIdentity === 'function') {
+        if (await io.generationIdentity() === repeated.input) throw fault('no-progress', repeatedGenerationMessage);
+        delete automation.retryGuard;
+      }
       if (['development', 'verification'].includes(automation.inFlight)) {
         const phase = automation.inFlight;
         if (!await confirm('resume-in-flight', { taskId: task.id, phase, attempts: automation.attempts[phase] ?? 0 })) {
@@ -190,7 +204,6 @@ export async function runAutopilot(task, io) {
       while (!automation.paused && !engine.terminal(task.phase)) {
         check();
         if (task.phase === 'blocked') { await pause('blocked', 'The engine rework limit has been reached'); break; }
-        if (automation.steps >= automation.limits.maxSteps) throw fault('budget', 'The step budget is exhausted');
         automation.steps++;
         const phase = task.phase;
         // Risk can be raised by requirements or by actual changes, so consent is checked at every later phase.
@@ -334,7 +347,22 @@ export async function runAutopilot(task, io) {
   } catch (error) {
     // Keep uncertain development/verification checkpoints for explicit recovery.
     if (!['development', 'verification'].includes(automation.inFlight)) automation.inFlight = null;
-    await pause(io.signal?.aborted ? 'aborted' : failureCategory(error), error?.message);
+    let reason = io.signal?.aborted ? 'aborted' : failureCategory(error);
+    let detail = error?.message;
+    if (attemptedGeneration === task.phase && ['model-pause', 'invalid-evidence'].includes(reason) && typeof io.generationIdentity === 'function') {
+      const input = await io.generationIdentity().catch(() => undefined);
+      if (input) {
+        const previous = automation.retryGuard;
+        const failure = safeMessage(detail);
+        const artifact = attemptedArtifact ?? error?.artifactHash;
+        const same = previous?.input === input && previous.phase === task.phase && previous.reason === reason &&
+          previous.failure === failure && previous.artifact === artifact;
+        const count = same ? previous.count + 1 : 1;
+        automation.retryGuard = { phase: task.phase, input, reason, failure, artifact, count };
+        if (count >= 3) { reason = 'no-progress'; detail = repeatedGenerationMessage; }
+      }
+    }
+    await pause(reason, detail);
   }
   await save();
   // Presentation is not an execution or evidence authority.

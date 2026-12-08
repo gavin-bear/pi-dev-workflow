@@ -51,13 +51,13 @@ const model = { provider: 'fixture', id: 'local', reasoning: false, input: ['tex
 function fixtureAgent(action) {
   return class {
     constructor(options) { this.options = options; this.tools = options.initialState.tools; this.state = { messages: [] }; }
-    request() {
-      this.options.streamFn(this.options.initialState.model, {}, {});
+    async request() {
+      await this.options.streamFn(this.options.initialState.model, {}, {});
       this.state.messages.push({ role: 'assistant', stopReason: 'toolUse', content: [],
         usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } } });
     }
     async prompt(text) {
-      this.request();
+      await this.request();
       const output = await action(JSON.parse(text), this.tools, this);
       Object.assign(this.state.messages.at(-1), { stopReason: 'stop', content: [{ type: 'text', text: JSON.stringify(output) }] });
     }
@@ -248,12 +248,6 @@ test('declined authorization cannot start the model or modify files', async t =>
   assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'original\n');
 });
 
-test('budget cap stops additional model invocations and treats missing prices as unknown', async t => {
-  const { io, task } = await setup(t, () => ({ scope: 'Label only', criteria: ['Label matches'] }), { autopilot: { maxModelCalls: 1 } });
-  await io.generate('requirements', task);
-  await assert.rejects(io.generate('requirements', task), /预算|上限/);
-});
-
 async function budgetFixture(t, action, config = {}, selectedModel = model) {
   const { cwd, baseline } = await repo(t);
   const task = createTask({ taskText: 'Change app label', runMode: 'auto', mode: 'normal' }, { kind: 'feature', risk: false }, baseline);
@@ -268,89 +262,164 @@ async function budgetFixture(t, action, config = {}, selectedModel = model) {
   return { task, cwd, gates, open, saved: async () => JSON.parse(await readFile(statePath, 'utf8')), get sent() { return sent; } };
 }
 const artifact = { scope: 'Label only', criteria: ['Label matches'] };
+
+test('an old task paused by fixed counts resumes without discarding usage or approval', async t => {
+  const f = await budgetFixture(t, async (_input, tools) => {
+    await tools[0].execute('read', { path: 'app.txt' });
+    return artifact;
+  }, { autopilot: { maxModelCalls: 1, maxToolCalls: 1 } });
+  await (await f.open()).generate('requirements');
+  const restored = await f.saved();
+  restored.lightweight = false;
+  restored.options.runMode = 'guided';
+  restored.automation = { ...restored.automation, steps: 30, paused: true, reason: 'budget', detail: '任务预算或调用上限不足' };
+  const confirmed = [];
+  const io = await f.open(restored, { confirm: async kind => { confirmed.push(kind); return false; } });
+  await runAutopilot(restored, io);
+  assert.equal(restored.automation.reason, 'requirements');
+  assert.equal(restored.automation.steps, 31);
+  assert.equal(restored.budget.toolCalls, 2);
+  assert.equal(restored.modelCalls.length, 2);
+  assert.deepEqual(confirmed, ['requirements']);
+  assert.equal(f.sent, 2);
+});
+
+test('pipeline stops repeated identical reads without stopping successive file pages', async t => {
+  const f = await budgetFixture(t, async (input, tools) => {
+    const offsets = input.phase === 'requirements' ? [0, 0, 0, 0] : [0, 1, 2, 3];
+    for (const offset of offsets) await tools[0].execute('read', { path: 'app.txt', offset, length: 1 });
+    return artifact;
+  });
+  const io = await f.open();
+  await assert.rejects(io.generate('requirements'), { code: 'no-progress' });
+  assert.equal(f.task.modelCalls[0].toolCalls, 3);
+  assert.deepEqual(await io.generate('design'), artifact);
+  assert.equal(f.task.modelCalls[1].toolCalls, 4);
+});
+test('persisted no-progress guard stops identical generated failures until inputs change', async t => {
+  let finished = false;
+  const f = await budgetFixture(t, () => finished ? artifact : { pause: { reason: 'Need the component boundary' } });
+  f.task.lightweight = false;
+  f.task.options.runMode = 'guided';
+  let task = f.task;
+  for (let i = 0; i < 3; i++) {
+    await runAutopilot(task, await f.open(task));
+    task = await f.saved();
+  }
+  assert.equal(task.automation.reason, 'no-progress');
+  assert.equal(task.automation.retryGuard.count, 3);
+  const attempts = task.automation.attempts.requirements;
+  await runAutopilot(task, await f.open(task));
+  assert.equal(task.automation.attempts.requirements, attempts);
+  assert.equal(f.sent, 3);
+
+  await writeFile(join(f.cwd, 'app.txt'), 'new input\n');
+  finished = true;
+  await runAutopilot(task, await f.open(task, { confirm: async kind => kind !== 'requirements' }));
+  assert.equal(f.sent, 4);
+  assert.equal(task.automation.reason, 'requirements');
+  assert.equal(task.automation.retryGuard, undefined);
+});
+
+test('progress includes model and tool summaries without raw file contents or detected credentials', async t => {
+  const f = await budgetFixture(t, async (input, tools) => {
+    await tools[0].execute('read', { path: 'app.txt', offset: 0 });
+    return input.phase === 'design' ? { detail: 'Bearer this-value-must-not-be-printed' } : artifact;
+  });
+  const rows = [];
+  const io = await f.open(f.task, { progress: row => rows.push(row.detail) });
+  await io.generate('requirements');
+  await io.generate('design');
+  const trace = rows.filter(Boolean).join('\n');
+  assert.match(trace, /模型 .*请求 1 · 开始/);
+  assert.match(trace, /返回：完成.*Label only/);
+  assert.match(trace, /工具 read_review_file · app\.txt · 位置 0 · 开始/);
+  assert.match(trace, /返回 9 字节/);
+  assert.match(trace, /内容已隐藏/);
+  assert.doesNotMatch(trace, /original|this-value-must-not-be-printed/);
+});
+
 const reviewAction = async (input, tools) => {
   for (const range of input.reviewRanges) await tools[0].execute('read', range);
   return { verdict: 'PASS', evidence: 'Read each assigned source range.' };
 };
 
-// Counting Agents instead of stream requests breaks both this cap and its resume boundary.
-test('multiple Provider requests settle to actual usage and share the cap across resume', async t => {
-  const f = await budgetFixture(t, (_input, _tools, agent) => {
-    if (!agent.options.finishTurn()) agent.request();
+const pricedModel = { ...model, contextWindow: 1000000, cost: { ...model.cost, input: 1 } };
+
+test('distinct work can cross old task and child call limits while remaining observable', async t => {
+  const f = await budgetFixture(t, async (_input, tools, agent) => {
+    for (let i = 0; i < 34; i++) {
+      assert.equal(agent.options.finishTurn(), undefined);
+      await agent.request();
+    }
+    for (let i = 0; i < 170; i++) await tools[0].execute('read', { path: 'app.txt', offset: i % 8, length: 1 });
     return artifact;
-  }, { autopilot: { maxModelCalls: 3 } });
+  }, { autopilot: { maxModelCalls: 1, maxToolCalls: 1 } });
+  await (await f.open()).generate('requirements');
+  assert.equal(f.sent, 35);
+  assert.equal(f.task.modelCalls[0].requests, 35);
+  assert.equal(f.task.budget.toolCalls, 170);
+});
+
+test('each request settles its cost before another reservation and the cap survives resume', async t => {
+  const f = await budgetFixture(t, async (_input, _tools, agent) => {
+    agent.state.messages.at(-1).usage.cost.total = 0.4;
+    await agent.request();
+    agent.state.messages.at(-1).usage.cost.total = 0.4;
+    return artifact;
+  }, { autopilot: { budgetUsd: 1.5 } }, pricedModel);
   await (await f.open()).generate('requirements');
   const restored = await f.saved();
   assert.equal(restored.modelCalls[0].requests, 2);
-  const resumed = await f.open(restored);
-  await resumed.generate('requirements');
-  await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
-  assert.equal(f.sent, 3);
-});
-
-test('a child cannot send more Provider requests than the remaining global cap', async t => {
-  const f = await budgetFixture(t, (_input, _tools, agent) => { agent.request(); agent.request(); return artifact; }, { autopilot: { maxModelCalls: 2 } });
-  await assert.rejects((await f.open()).generate('requirements'));
+  assert.ok(Math.abs(restored.budget.estimatedUsd - 0.8) < 1e-9);
+  await assert.rejects((await f.open(restored)).generate('requirements'), { code: 'budget' });
   assert.equal(f.sent, 2);
+  assert.equal(restored.budget.unknownCostCalls, 0);
 });
 
-for (const cap of ['maxModelCalls', 'maxToolCalls']) test(`many small review files cannot exceed task ${cap}`, async t => {
-  const f = await budgetFixture(t, async (input, tools) => input.phase ? artifact : reviewAction(input, tools), { autopilot: { [cap]: 3 } });
-  // Review only accepts an authorized snapshot, so these fixture files are tracked.
-  const names = Array.from({ length: 12 }, (_, i) => `small-${i}.js`);
-  for (const name of names) await writeFile(join(f.cwd, name), 'export default 1;');
-  execFileSync('git', ['add', '--', ...names], { cwd: f.cwd });
-  f.task.outputs.requirements = artifact;
-  const io = await f.open();
-  await io.generate('requirements');
-  const result = await io.review(f.task, await io.snapshot());
-  assert.equal(result.results[0].ok, false);
-  assert.equal(result.results[0].failure, 'budget');
-  assert.equal(result.results[0].verdict, 'BLOCK');
-  assert.ok(cap === 'maxModelCalls' ? f.sent <= 3 : f.task.budget.toolCalls <= 3);
-});
-
-test('actual tool executions share the task cap across resume', async t => {
-  const f = await budgetFixture(t, async (_input, tools) => {
-    await tools[0].execute('read', { path: 'app.txt' });
-    return artifact;
-  }, { autopilot: { maxToolCalls: 2 } });
-  await (await f.open()).generate('requirements');
-  const restored = await f.saved();
-  const resumed = await f.open(restored);
-  await resumed.generate('requirements');
-  await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
-  assert.equal(restored.budget.toolCalls, 2);
-});
-
-test('an interrupted persisted reservation stays charged on resume', async t => {
+test('an interrupted persisted dollar reservation stays charged on resume', async t => {
   let f;
   f = await budgetFixture(t, async () => {
     if (f.sent > 1) return artifact;
     const checkpoint = await f.saved();
+    assert.equal(checkpoint.modelCalls[0].pendingCostUsd, 1);
     const resumed = await f.open(checkpoint);
     await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
-    assert.equal(checkpoint.modelCalls[0].reservedCalls, 5);
     return artifact;
-  }, { autopilot: { maxModelCalls: 5 } });
-  // The second runtime must not reach this Agent while the first is unsettled.
-  const io = await f.open();
-  await io.generate('requirements');
+  }, { autopilot: { budgetUsd: 1.5 } }, pricedModel);
+  await (await f.open()).generate('requirements');
   assert.equal(f.sent, 1);
 });
 
-test('unconfirmed cancellation retains request and tool reservations', async t => {
+test('parallel requests share pending dollar reservations', async t => {
+  let release, started;
+  const held = new Promise(resolve => { release = resolve; });
+  const running = new Promise(resolve => { started = resolve; });
+  const f = await budgetFixture(t, async input => {
+    if (input.phase === 'requirements') { started(); await held; }
+    return artifact;
+  }, { autopilot: { budgetUsd: 1.5 } }, pricedModel);
+  const io = await f.open();
+  await io.generate('design');
+  const first = io.generate('requirements');
+  await running;
+  try { await assert.rejects(io.generate('planning'), { code: 'budget' }); }
+  finally { release(); await first; }
+  assert.equal(f.sent, 2);
+  assert.equal(f.task.budget.unknownCostCalls, 0);
+});
+
+test('unconfirmed cancellation retains the pending dollar reservation', async t => {
   const controller = new AbortController();
   const f = await budgetFixture(t, async () => {
     // Issue cancellation only after the mocked Agent has submitted a request.
     queueMicrotask(() => controller.abort());
     return new Promise(() => {});
-  }, { autopilot: { maxModelCalls: 2, maxToolCalls: 3 } });
+  }, { autopilot: { budgetUsd: 1.5 } }, pricedModel);
   await assert.rejects((await f.open(f.task, { signal: controller.signal })).generate('requirements'), { code: 'aborted' });
   const restored = await f.saved();
   assert.equal(restored.modelCalls[0].settled, false);
-  assert.equal(restored.modelCalls[0].reservedCalls, 2);
-  assert.equal(restored.modelCalls[0].reservedToolCalls, 3);
+  assert.equal(restored.modelCalls[0].pendingCostUsd, 1);
   const resumed = await f.open(restored);
   await assert.rejects(resumed.generate('requirements'), { code: 'budget' });
   assert.equal(f.sent, 1);
@@ -366,15 +435,19 @@ for (const missing of ['price', 'window', 'usage']) test(`dollar budget fails cl
   }, { autopilot: { budgetUsd: 10 } }, selected);
   await assert.rejects((await f.open()).generate('requirements'), { code: 'budget' });
   assert.equal(f.sent, missing === 'usage' ? 1 : 0);
+  await assert.rejects((await f.open(await f.saved())).generate('requirements'), { code: 'budget' });
+  assert.equal(f.sent, missing === 'usage' ? 1 : 0);
 });
 
-test('review reserves worst-case requests at actual context-window pricing before Provider access', async t => {
+test('review reserves one request at worst-case context-window pricing before Provider access', async t => {
   const priced = { ...model, contextWindow: 1000000, cost: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } };
-  const f = await budgetFixture(t, reviewAction, { autopilot: { maxModelCalls: 8, budgetUsd: 30 } }, priced);
+  const f = await budgetFixture(t, reviewAction, { autopilot: { budgetUsd: 4 } }, priced);
   f.task.outputs.requirements = artifact;
   const io = await f.open();
-  await assert.rejects(io.review(f.task, await io.snapshot()), { code: 'budget' });
+  const result = await io.review(f.task, await io.snapshot());
+  assert.equal(result.results[0].failure, 'budget');
   assert.equal(f.sent, 0);
+  assert.equal(f.task.budget.unknownCostCalls, 0);
 });
 
 test('elapsed execution survives resume and is not counted twice as orchestrator updates it', async t => {
@@ -419,10 +492,10 @@ test('a real gate timeout is bounded by remaining cumulative execution time', as
   await assert.rejects(readFile(join(f.cwd, 'late.txt')), { code: 'ENOENT' });
 });
 
-test('default request budget completes the real seven-phase happy path', async t => {
+test('multiple requests per stage complete the real seven-phase happy path', async t => {
   const f = await budgetFixture(t, async (input, tools, agent) => {
     // Normal agents make several Provider requests, not one invocation per phase.
-    agent.request(); agent.request();
+    await agent.request(); await agent.request();
     if (input.phase === 'requirements') return artifact;
     if (input.phase === 'design') return { design: 'Change the label', rollback: 'Restore the label' };
     if (input.phase === 'planning') return { steps: ['Change label', 'Run regression'] };
@@ -690,26 +763,26 @@ test('gate input mutation during confirmation invalidates the approval before la
 });
 
 test('resume must reapprove a higher budget; a smaller limit applies and remains auditable', async t => {
-  const f = await setup(t, () => ({ scope: 'Label only', criteria: ['Label changes correctly'] }), { autopilot: { maxModelCalls: 5, maxToolCalls: 10 } });
+  const f = await setup(t, () => ({ scope: 'Label only', criteria: ['Label changes correctly'] }), { autopilot: { budgetUsd: 10 } });
   await f.io.generate('requirements');
   const decisions = [];
   let allow = false;
-  const open = (maxModelCalls, maxToolCalls) => createAutopilotIO({
-    task: f.task, cwd: f.cwd, config: { autopilot: { maxModelCalls, maxToolCalls } }, gates: f.gates,
+  const open = budgetUsd => createAutopilotIO({
+    task: f.task, cwd: f.cwd, config: { autopilot: { budgetUsd } }, gates: f.gates,
     Agent: fixtureAgent(() => ({ design: 'Reuse label', rollback: 'Restore label' })),
     ctx: { model, scopedModels: [], modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
     save: async () => {}, confirm: async (kind, data) => { decisions.push({kind, data}); return allow; }
   });
-  let io = await open(20, 100);
+  let io = await open(20);
   await assert.rejects(io.generate('design'), { code: 'permission' });
   assert.equal(decisions.at(-1).kind, 'scope');
-  io = await open(4, 8);
+  io = await open(8);
   await io.generate('design');
   assert.equal(decisions.length, 1);
-  assert.equal(f.task.authorization.limits.maxToolCalls, 8);
+  assert.equal(f.task.authorization.limits.budgetUsd, 8);
   allow = true;
-  io = await open(20, 100);
+  io = await open(20);
   await io.generate('design');
-  assert.equal(f.task.authorization.limits.maxToolCalls, 100);
-  assert.equal(f.task.authorizationHistory[0].limits.maxToolCalls, 10);
+  assert.equal(f.task.authorization.limits.budgetUsd, 20);
+  assert.equal(f.task.authorizationHistory[0].limits.budgetUsd, 10);
 });

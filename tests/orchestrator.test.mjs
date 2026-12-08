@@ -459,22 +459,31 @@ test('explicitly approved interrupted development resumes with a current accepta
   assert.ok(f.task.acceptance.review.results.some(row => row.role === 'security-reviewer'));
 });
 
-// Catches replaying business decisions without a real confirmation on resume.
-test('model pause remains paused on resume until a real decision confirmation', async t => {
+test('业务问题保留在任务中，继续或批准不能代替具体答案', async t => {
   const f = await fixture(t);
   const generate = f.io.generate;
-  f.io.generate = async () => ({ pause: { reason: 'Choose the business acceptance criterion', approved: true } });
+  const reason = '1. 选择验收标准：A 向后兼容（推荐）；B 发布新接口。';
+  f.io.generate = async () => ({ pause: { reason, approved: true } });
   await runAutopilot(f.task, f.io);
   await f.reload();
   f.io.generate = generate;
-  f.io.confirm = async () => false;
-  await runAutopilot(f.task, f.io);
-  assert.equal(f.task.phase, 'requirements');
-  assert.equal(f.task.automation.paused, true);
-  assert.equal(f.calls.length, 0);
-  f.io.confirm = async kind => { assert.equal(kind, 'decision'); return true; };
+  f.io.confirm = async kind => { throw new Error(`非预期的确认: ${kind}`); };
+  for (const answer of [undefined, '继续', '同意！', 'token=should-not-be-stored']) {
+    f.io.decisionAnswer = answer;
+    await runAutopilot(f.task, f.io);
+    assert.equal(f.task.phase, 'requirements');
+    assert.equal(f.task.automation.paused, true);
+    assert.equal(f.task.automation.decision.reason, reason);
+    assert.equal(f.calls.length, 0);
+  }
+  f.io.decisionAnswer = '第 1 项选 A，保持向后兼容。';
+  f.io.generate = async (...args) => {
+    assert.deepEqual(f.task.automation.decisionAnswers, [{ phase: 'requirements', reason, answer: f.io.decisionAnswer }]);
+    return generate(...args);
+  };
   await runAutopilot(f.task, f.io);
   assert.equal(f.task.phase, 'accepted');
+  assert.equal(f.task.automation.decision, undefined);
 });
 
 // Catches persisting acceptance after its transactional save fails.

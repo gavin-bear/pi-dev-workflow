@@ -298,7 +298,7 @@ test('pipeline stops repeated identical reads without stopping successive file p
 });
 test('persisted no-progress guard stops identical generated failures until inputs change', async t => {
   let finished = false;
-  const f = await budgetFixture(t, () => finished ? artifact : { pause: { reason: 'Need the component boundary' } });
+  const f = await budgetFixture(t, () => finished ? artifact : { unexpected: '缺少有效的需求产物' });
   f.task.lightweight = false;
   f.task.options.runMode = 'guided';
   let task = f.task;
@@ -319,6 +319,19 @@ test('persisted no-progress guard stops identical generated failures until input
   assert.equal(f.sent, 4);
   assert.equal(task.automation.reason, 'requirements');
   assert.equal(task.automation.retryGuard, undefined);
+});
+
+test('恢复后把业务决定作为模型输入，但不扩大文件权限', async t => {
+  let received;
+  const f = await budgetFixture(t, input => { received = input; return artifact; });
+  const io = await f.open();
+  const originalIdentity = await io.generationIdentity();
+  const decisionAnswers = [{ phase: 'requirements', reason: '旧接口如何处理？', answer: '保持原响应兼容。' }];
+  f.task.automation.decisionAnswers = decisionAnswers;
+  await io.generate('requirements');
+  assert.deepEqual(received.decisionAnswers, decisionAnswers);
+  assert.deepEqual(received.approvedFiles, ['app.txt']);
+  assert.notEqual(await io.generationIdentity(), originalIdentity);
 });
 
 test('progress includes model and tool summaries without raw file contents or detected credentials', async t => {

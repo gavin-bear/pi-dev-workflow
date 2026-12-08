@@ -10,6 +10,11 @@ const requireEvidence = (condition, message) => {
   if (!condition) throw fault('invalid-evidence', message);
 };
 const safeMessage = value => typeof value === 'string' && safeNote(value) ? value : 'Operation needs operator attention';
+export function validDecisionAnswer(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return Boolean(text && safeNote(text.padEnd(3)) &&
+    !/^(?:(?:请)?继续(?:执行|任务)?|确认|同意|批准|好的?|ok|yes|continue)[。！!\s]*$/iu.test(text));
+}
 
 // Validation stays in engine, including jobs, sanitization and optional fields.
 // Adapter-only evidence (changedFiles/candidates) is never forwarded to advance.
@@ -51,7 +56,8 @@ function operationalFailure(value) {
  * cancellation of ongoing operations and the project-state lock. No shell or
  * Vault writes are performed here. Reinvoke with the persisted task to resume.
  * Tagged adapter errors use category (or kind/code). Persistence failures reject.
- * Confirmation kinds: requirements, planning, high-risk, resume-in-flight, decision.
+ * io.decisionAnswer is user text for the decision already saved on the task.
+ * Confirmation kinds: requirements, planning, high-risk, resume-in-flight.
  */
 export async function runAutopilot(task, io) {
   if (engine.terminal(task.phase)) return task;
@@ -96,6 +102,12 @@ export async function runAutopilot(task, io) {
     check();
     return approved;
   };
+  const checkRetryGuard = async () => {
+    const repeated = automation.retryGuard;
+    if (repeated?.phase !== task.phase || repeated.count < 3 || automation.pending || typeof io.generationIdentity !== 'function') return;
+    if (await io.generationIdentity() === repeated.input) throw fault('no-progress', repeatedGenerationMessage);
+    delete automation.retryGuard;
+  };
   let attemptedGeneration, attemptedArtifact;
   const repeatedGenerationMessage = '同一阶段在输入未变化时连续三次返回同一暂停原因或无效产物。请更新项目输入或模型后再试。';
   const invoke = async (phase, action) => {
@@ -112,8 +124,10 @@ export async function runAutopilot(task, io) {
     check();
     operationalFailure(result);
     if (object(result) && Object.hasOwn(result, 'pause')) {
-      automation.decision = { phase: task.phase, reason: safeMessage(result.pause?.reason) };
-      throw fault('model-pause', automation.decision.reason);
+      const reason = typeof result.pause?.reason === 'string' ? result.pause.reason.trim() : '';
+      requireEvidence(safeNote(reason), '模型未提供可展示的具体业务问题');
+      automation.decision = { phase: task.phase, reason };
+      throw fault('model-pause', reason);
     }
     io.phaseCompleted?.(phase);
     return result;
@@ -176,25 +190,21 @@ export async function runAutopilot(task, io) {
     else {
       requireEvidence(automation.limits.maxElapsedMs == null || (Number.isFinite(automation.limits.maxElapsedMs) && automation.limits.maxElapsedMs > 0),
         'Invalid automation limits');
-      const repeated = automation.retryGuard;
-      if (repeated?.phase === task.phase && repeated.count >= 3 && !automation.pending && typeof io.generationIdentity === 'function') {
-        if (await io.generationIdentity() === repeated.input) throw fault('no-progress', repeatedGenerationMessage);
-        delete automation.retryGuard;
+      if (automation.decision) {
+        if (!validDecisionAnswer(io.decisionAnswer)) await pause('model-pause', automation.decision.reason);
+        else {
+          (automation.decisionAnswers ??= []).push({ ...automation.decision, answer: io.decisionAnswer.trim() });
+          delete automation.decision;
+          await save();
+        }
       }
-      if (['development', 'verification'].includes(automation.inFlight)) {
+      if (!automation.paused) await checkRetryGuard();
+      if (!automation.paused && ['development', 'verification'].includes(automation.inFlight)) {
         const phase = automation.inFlight;
         if (!await confirm('resume-in-flight', { taskId: task.id, phase, attempts: automation.attempts[phase] ?? 0 })) {
           await pause('resume-in-flight', 'Confirm the interrupted operation before attempting it again');
         } else {
           automation.recovery = { phase, confirmedAt: new Date().toISOString() };
-          await complete();
-        }
-      }
-      if (!automation.paused && automation.decision) {
-        if (!await confirm('decision', automation.decision)) await pause('model-pause', automation.decision.reason);
-        else {
-          automation.lastDecision = { ...automation.decision, confirmedAt: new Date().toISOString() };
-          delete automation.decision;
           await complete();
         }
       }

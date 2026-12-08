@@ -1,5 +1,5 @@
 {
-  "defaultRunMode": "guided",
+  "defaultRunMode": "auto",
   "allowModelSwitch": false,
   "allowSwarm": false,
   "agentFailover": false,

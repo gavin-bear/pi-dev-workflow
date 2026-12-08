@@ -4,6 +4,7 @@ const phases = {
 };
 const registry = () => globalThis[Symbol.for('@agegr/pi-web/session-liveness/v1')];
 export const PROGRESS = 'pi-dev-workflow/progress';
+export const chatPromptTitle = (title, prefix) => registry()?.version === 1 ? `[pi-dev-workflow:${prefix}] ${title}` : title;
 export const phaseLabel = phase => Object.hasOwn(phases, phase) ? phases[phase] : phase;
 
 export function webSessionAnchor(ctx, command = '/dev · 工程工作流', initialOnly = true) {

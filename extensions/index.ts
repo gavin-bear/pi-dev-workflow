@@ -1,5 +1,5 @@
 import { herdrHealth, observeProject, workflowObservation } from './observer.mjs';
-import { bindWebStop, createProgress, phaseLabel, PROGRESS, webSessionAnchor } from './progress.mjs';
+import { bindWebStop, chatPromptTitle, createProgress, phaseLabel, PROGRESS, webSessionAnchor } from './progress.mjs';
 import { runTaskProcess } from './task-process.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +26,14 @@ import { AutopilotScopeError, createAutopilotIO, gateApproval, gateDiagnostic, p
 const runFile = promisify(execFile);
 const STATE = 'pi-dev-workflow/run-v1';
 const METRIC = 'pi-dev-workflow/metric-v1';
+const approvalLabels = {
+  scope: '授权文件、模型与门禁范围', 'write-scope': '授权具体文件的写入范围',
+  'document-read-extension': '授权读取补充文件', 'gate-execution': '批准在当前版本执行门禁',
+  'integration-gates': '批准在隔离版本执行集成门禁', 'planned-workers': '批准工作项与集成范围',
+  'browser-exploration': '授权浏览器探索', 'revised-plan': '批准调整后的返工计划',
+  'resume-in-flight': '批准重试上次中断的操作', 'high-risk': '批准高风险实施',
+  brief: '确认需求与计划', requirements: '确认需求', planning: '确认实施计划'
+};
 const builtinSkills = fileURLToPath(new URL('../skills/', import.meta.url));
 const builtinNames = new Set(['dev-feature', 'dev-debug', 'dev-ui', 'dev-review', 'dev-verify']);
 const stateRoot = () => process.env.PI_DEV_WORKFLOW_STATE_DIR || join(homedir(), '.config', 'pi-dev-workflow', 'state');
@@ -243,7 +251,7 @@ export default function devWorkflow(pi) {
   const confirm = async (ctx, title, description) => {
     const signal = autopilotController?.signal;
     signal?.throwIfAborted();
-    const ok = ctx.hasUI && await ctx.ui.confirm(title,description,signal ? {signal} : undefined);
+    const ok = ctx.hasUI && await ctx.ui.confirm(chatPromptTitle(title, 'chat-confirm'), description, signal ? {signal} : undefined);
     signal?.throwIfAborted();
     return ok;
   };
@@ -861,23 +869,24 @@ ${JSON.stringify({
     if (!controller) return managedRun(ctx, token => executeAutopilot(ctx,resuming,token));
     const {signal} = controller;
     const config = await configuration();
-    const { runAutopilot } = await import('./orchestrator.mjs');
+    const { runAutopilot, validDecisionAnswer } = await import('./orchestrator.mjs');
     const timeline = createProgress();
-    let batch = [], timer;
-    const flush = () => {
-      clearTimeout(timer); timer = undefined;
-      if (batch.length) { say(ctx, batch.map(line => '• '+line).join('\n')); batch = []; }
-    };
-    const detailProgress = text => {
-      const safe = suspectedSecret.test(text) ? '操作明细含疑似敏感内容，已隐藏' : text.slice(0,240);
-      timeline.detail(safe);
-      batch.push(safe);
-      if (batch.length >= 5) flush();
-      else timer ??= setTimeout(flush, 1800);
-    };
+    const detailProgress = text => timeline.detail(suspectedSecret.test(text) ? '操作明细含疑似敏感内容，已隐藏' : text.slice(0,240));
     const show = (phase, text, options = { announce: false, separate: false }) => {
       timeline.start(phase, text, options.separate);
-      if (options.announce) { flush(); say(ctx,text); }
+      if (options.announce) say(ctx,text);
+    };
+    const askDecision = async task => {
+      const question = task.automation?.decision?.reason;
+      if (!question || !ctx.hasUI) return undefined;
+      const title = '需要你的业务决定\n\n' + question;
+      const prompt = '请逐项回复具体选择或规则，不要只回复「继续」。';
+      for (;;) {
+        const answer = await ctx.ui.input(chatPromptTitle(title, 'chat-decision'), prompt, {signal});
+        signal.throwIfAborted();
+        if (answer === undefined || validDecisionAnswer(answer)) return answer;
+        say(ctx, '没有记录这条回复。请输入不含敏感信息、最多 1600 字的具体答案。');
+      }
     };
     try {
       await projectState(ctx, async (store, cwd) => {
@@ -916,13 +925,14 @@ ${JSON.stringify({
           confirm: async (kind, detail) => {
             task.automation.awaitingApproval={kind,time:new Date().toISOString()};
             await store.save();
-            const heading = `${phaseLabel(task.phase)} · 等待批准 · ${kind}`;
+            const label = approvalLabels[kind] ?? kind;
+            const heading = `${phaseLabel(task.phase)} · 等待批准 · ${label}`;
             ctx.ui.setStatus('pi-dev-workflow', heading);
-            show(task.phase, heading, {announce:true,separate:false});
+            show(task.phase, heading);
             try {
-              const approved = await confirm(ctx,'工作流确认 · '+kind,JSON.stringify(detail));
+              const approved = await confirm(ctx,label,JSON.stringify(detail, null, 2));
               signal.throwIfAborted();
-              show(task.phase, `${kind} · ${approved ? '已批准' : '未批准'}`, {announce:true});
+              show(task.phase, `${label} · ${approved ? '已批准' : '未批准'}`, {announce:true});
               return approved;
             } finally {delete task.automation.awaitingApproval;await store.save();}
           },
@@ -973,7 +983,13 @@ ${JSON.stringify({
         });
         if (!io) return;
         if (resuming) notify(ctx, describeTask(task) + ' · 状态路径 ' + store.path);
-        await runAutopilot(task, io);
+        io.decisionAnswer = await askDecision(task);
+        if (!task.automation.decision || io.decisionAnswer !== undefined) {
+          do {
+            await runAutopilot(task, io);
+            io.decisionAnswer = task.automation.reason === 'model-pause' ? await askDecision(task) : undefined;
+          } while (io.decisionAnswer !== undefined);
+        }
         if (signal.aborted && task.modelCalls?.some(row => row.settled === false && row.ownerPid === process.pid)) task.automation.stopUnconfirmed = true;
         if (task.automation.stopUnconfirmed) await store.save();
         if (!signal.aborted && task.requiredBrowserGate && task.phase!=='accepted') await onBrowserFailure(store,task,ctx);
@@ -999,7 +1015,6 @@ ${JSON.stringify({
             (task.automation.reason === 'budget' ? ` · ${task.automation.detail} · 请先排除预算阻塞，或用 dev 拆分任务` :
               task.automation.reason === 'no-progress' ? ` · ${task.automation.detail}` : ' · 直接说「继续」或用 dev 开新任务') : '');
         timeline.finish(summary);
-        flush();
         notify(ctx, summary);
         if (ctx.hasUI) chat(summary);
         if (io.separateBriefing && task.automation?.paused && task.automation.reason === 'permission') {
@@ -1008,7 +1023,6 @@ ${JSON.stringify({
         }
       });
     } finally {
-      flush();
       if (!timeline.data.done) timeline.finish('本次运行已结束 · 说「做到哪了」查看现场');
       ctx.ui.setStatus('pi-dev-workflow', undefined);
       if (timeline.data.phases.length) pi.appendEntry(PROGRESS, timeline.data);
@@ -1018,7 +1032,7 @@ ${JSON.stringify({
   async function dryPreview(options, ctx, config) {
     const plan = route(options, config);
     const pool = await candidates(ctx, config);
-    const mode = options.runMode ?? config.defaultRunMode ?? 'guided';
+    const mode = options.runMode ?? config.defaultRunMode ?? 'auto';
     const cwd = await realpath(ctx.cwd);
     const capabilities=projectCapabilities(options,config,cwd,await projectInventory(cwd),plan);
     const browserConfigured=config.projects?.[cwd]?.browser;
@@ -1120,7 +1134,7 @@ ${JSON.stringify({
       return start(options, ctx);
     }
     if (!controller) return managedRun(ctx, token => openWorkflow(options,ctx,commandText,token));
-    options.runMode ??= config.defaultRunMode ?? 'guided';
+    options.runMode ??= config.defaultRunMode ?? 'auto';
     const plan = route(options, config);
     if (plan.kind === 'review') {
       throw new Error('独立静态审查请用 /review。受管任务在 review 阶段提交验收证据');

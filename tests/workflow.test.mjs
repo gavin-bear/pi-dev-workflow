@@ -562,12 +562,35 @@ test('automatic resume preserves task and phase on scope error, and reopens appr
   assert.equal(resumed.phase, task.phase);
   assert.equal(resumed.authorization, undefined);
   assert.equal(approvals.length, 1);
-  assert.match(approvals[0].title, /scope/);
+  assert.match(approvals[0].title, /授权文件、模型与门禁范围/);
   assert.deepEqual(JSON.parse(approvals[0].detail).files, ['fixture-0.txt', 'new.txt']);
   assert.equal(h.calls.length, 0);
   assert.equal(h.displayed.filter(row=>row.message.customType==='pi-dev-workflow/scope-block').length, 1);
   assert.match(h.displayed.at(-1).message.content,/已暂停/);
   assert.ok(h.messages.every(({ message }) => !message.includes('/dev-advance')));
+});
+
+test('默认 Auto，恢复时先展示保存的业务问题并记录具体回复', async t => {
+  const h = await harness(t);
+  const titles = [];
+  h.ctx.ui.confirm = async title => { titles.push(title); return false; };
+  await h.run('dev', '调整组件标签');
+  assert.equal((await manualState(h)).options.runMode, 'auto');
+  assert.deepEqual(titles, ['授权文件、模型与门禁范围']);
+  const reason = '接口返回方式：A 保持旧字段（推荐）；B 改用新字段。';
+  await manualState(h, async store => {
+    Object.assign(store.task.automation, { decision: { phase: 'requirements', reason }, reason: 'model-pause' });
+    await store.save();
+  });
+  const replies = ['继续', 'A'];
+  h.ctx.ui.input = async title => {
+    assert.ok(title.includes(reason));
+    return replies.shift();
+  };
+  await h.run('dev-resume');
+  assert.deepEqual(replies, []);
+  assert.deepEqual((await manualState(h)).automation.decisionAnswers, [{ phase: 'requirements', reason, answer: 'A' }]);
+  assert.deepEqual(titles, ['授权文件、模型与门禁范围', '授权文件、模型与门禁范围']);
 });
 
 test('managed Manual Bash requires separate risk approval and persists only the shell risk signal', async t => {

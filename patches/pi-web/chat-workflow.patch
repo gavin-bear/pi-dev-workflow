@@ -1,0 +1,346 @@
+diff --git a/components/ChatInput.tsx b/components/ChatInput.tsx
+index db9a304..40d9d43 100644
+--- a/components/ChatInput.tsx
++++ b/components/ChatInput.tsx
+@@ -91,6 +91,7 @@ export { filterModelOptions } from "./ModelSelector";
+ 
+ interface Props {
+   onSend: (message: string, images?: AttachedImage[]) => void;
++  onWorkflowReply?: (text: string, hasAttachments: boolean) => boolean;
+   onAbort: () => void;
+   onSteer?: (message: string, images?: AttachedImage[]) => void;
+   /** Sends the draft to a new side chat instead of the running agent. */
+@@ -448,7 +449,7 @@ function paletteCardStyle(active: boolean): React.CSSProperties {
+ // Memoized: its props hold still while a reply streams or a tool runs, and the
+ // chat around it re-renders through both.
+ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatInput({
+-  onSend, onAbort, onSteer, onSideChat, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, missingCwd, onForkMissingCwd, modelScopeWarnings, allModelList, onLoadAllModels, onModelChange, modelSwitching,
++  onSend, onWorkflowReply, onAbort, onSteer, onSideChat, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, missingCwd, onForkMissingCwd, modelScopeWarnings, allModelList, onLoadAllModels, onModelChange, modelSwitching,
+   defaultModel, onSetDefaultModel,
+   onCompact, onAbortCompaction, isCompacting, compactError, onDismissCompactError, compactResult, toolPreset, onToolPresetChange,
+   thinkingLevel, isAutoThinkingSelection = false, onThinkingLevelChange, availableThinkingLevels, thinkingLevelMap,
+@@ -484,7 +485,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
+     draftKey ? getDraft(draftKey)?.references ?? [] : []
+   ));
+   const trimmedValue = value.trimStart();
+-  const bashMode = attachedImages.length === 0 && attachedReferences.length === 0 && trimmedValue.startsWith("!");
++  const bashMode = !onWorkflowReply && attachedImages.length === 0 && attachedReferences.length === 0 && trimmedValue.startsWith("!");
+   const bashExcluded = bashMode && trimmedValue.startsWith("!!");
+   const [argumentCompletions, setArgumentCompletions] = useState<Array<{ value: string; label: string; description?: string }>>([]);
+   const [argumentCompletionIndex, setArgumentCompletionIndex] = useState(0);
+@@ -1018,16 +1019,13 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
+     holdStoredDraft,
+   }), [attachedImages.length, clearInput, onBuiltinCommand]);
+ 
+-  const handleSend = useCallback(() => sendDraft({
+-    value,
+-    attachedImages,
+-    attachedReferencesRef,
+-    onAudioUnlock,
+-    isStreaming,
+-    runBuiltinCommand,
+-    clearInput,
+-    onSend,
+-  }), [value, attachedImages, isStreaming, runBuiltinCommand, onSend, clearInput, onAudioUnlock]);
++  const handleSend = useCallback(async () => {
++    if (onWorkflowReply) {
++      if (onWorkflowReply(value, attachedImages.length > 0 || attachedReferencesRef.current.length > 0)) clearInput();
++      return;
++    }
++    await sendDraft({ value, attachedImages, attachedReferencesRef, onAudioUnlock, isStreaming, runBuiltinCommand, clearInput, onSend });
++  }, [value, attachedImages, isStreaming, runBuiltinCommand, onSend, onWorkflowReply, clearInput, onAudioUnlock]);
+ 
+   const slashQuery = !compact && value.startsWith("/") && !/\s/.test(value.slice(1))
+     ? value.slice(1).toLowerCase()
+@@ -2983,7 +2981,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
+               </div>
+             )}
+ 
+-            {isStreaming && (
++            {(isStreaming || onWorkflowReply) && (
+               <button
+                 onClick={onAbort}
+                  title={t("chat.stopAgent")}
+diff --git a/components/ChatWindow.tsx b/components/ChatWindow.tsx
+index dce725e..a12ef21 100644
+--- a/components/ChatWindow.tsx
++++ b/components/ChatWindow.tsx
+@@ -22,7 +22,6 @@ import { splitNoticeLinks, splitNoticeText } from "@/lib/notice-text";
+ import { EXTENSION_DIALOG_BASE_WIDTH, fitExtensionDialogWidth } from "@/lib/extension-dialog-fit";
+ import { applyTerminalModifiers, terminalExtraKeySequence, type TerminalExtraKey } from "@/lib/terminal-extra-keys";
+ import {
+-  collapsesProcessDetails,
+   countToolCallBlocks,
+   getDisplayableAssistantBlocks,
+   getTurnAnchors,
+@@ -68,6 +67,7 @@ import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
+ import { useSkipOffscreenRows } from "@/hooks/useSkipOffscreenRows";
+ import type { DebugClientSession } from "@/lib/debug-types";
+ import type { AppUpdateResponse } from "@/lib/api-types";
++import { workflowChatPrompt, workflowChatReply } from "@/lib/workflow-chat-reply";
+ import type { ToolEntry } from "@/lib/tool-presets";
+ import type { SettingsSection } from "@/lib/settings-navigation";
+ import { getTranscriptNotices, summarizeCacheMisses, type CacheMissSummary } from "@/lib/transcript-notices";
+@@ -246,8 +246,8 @@ function getUserInputText(message: AgentMessage): string | null {
+   return text.length > 0 ? text : null;
+ }
+ 
+-function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, cacheMisses, defaultExpanded = false, reveal = false, children, t }: { messageCount: number; toolCallCount: number; durationMs?: number; cost?: number; cacheMisses?: CacheMissSummary; defaultExpanded?: boolean; reveal?: boolean; children: ReactNode; t: Translate }) {
+-  const [expanded, setExpanded] = useState(defaultExpanded);
++function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, cacheMisses, reveal = false, children, t }: { messageCount: number; toolCallCount: number; durationMs?: number; cost?: number; cacheMisses?: CacheMissSummary; reveal?: boolean; children: ReactNode; t: Translate }) {
++  const [expanded, setExpanded] = useState(false);
+   useLayoutEffect(() => {
+     if (reveal) setExpanded(true);
+   }, [reveal]);
+@@ -456,6 +456,18 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+     return () => onLongLivedUiFeed(null);
+   }, [panel, longLivedUiFeed, onLongLivedUiFeed]);
+   const extensionUiWaiting = Boolean(extensionDialog || extensionCustomUi || webCardWaits.size > 0);
++  const workflowPrompt = workflowChatPrompt(extensionDialog);
++  const [invalidWorkflowReply, setInvalidWorkflowReply] = useState<string>();
++  const replyToWorkflow = workflowPrompt ? (text: string, hasAttachments: boolean) => {
++    const response = !hasAttachments && workflowChatReply(workflowPrompt, text);
++    if (!response) {
++      setInvalidWorkflowReply(workflowPrompt.request.id);
++      return false;
++    }
++    setInvalidWorkflowReply(undefined);
++    void respondToExtensionUi(workflowPrompt.request, response);
++    return true;
++  } : undefined;
+   // The new session starts with the forked message in its composer, ready to send again or change.
+   const forkFromMessage = useCallback((entryId: string, message: UserMessage) => {
+     void handleFork(entryId, { value: getUserMessageText(message), images: getUserMessageDraftImages(message) });
+@@ -939,7 +951,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+   const updatePromptAnchor = useCallback(() => {
+     promptAnchorUpdateRef.current?.();
+   }, []);
+-  useLayoutEffect(updatePromptAnchor, [isStreaming, hasStreamingContent, updatePromptAnchor]);
++  useLayoutEffect(updatePromptAnchor, [isStreaming, hasStreamingContent, workflowPrompt?.request.id, invalidWorkflowReply, updatePromptAnchor]);
+ 
+   const availableThinkingLevels = displayModelValue
+     ? (modelThinkingLevels[`${displayModelValue.provider}:${displayModelValue.modelId}`] ?? null)
+@@ -953,12 +965,13 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+     <ChatInput
+       ref={chatInputRef}
+       onSend={handleSend}
++      onWorkflowReply={replyToWorkflow}
+       onAbort={handleAbort}
+-      onSideChat={onSideSession && !isHiddenRelation(session?.relation) ? askInSideChat : undefined}
+-      onSteer={agentRunning ? handleSteer : undefined}
+-      onFollowUp={agentRunning ? handleFollowUp : undefined}
+-      onPromptWithStreamingBehavior={agentRunning ? handlePromptWithStreamingBehavior : undefined}
+-      isStreaming={sessionBusy}
++      onSideChat={!workflowPrompt && onSideSession && !isHiddenRelation(session?.relation) ? askInSideChat : undefined}
++      onSteer={!workflowPrompt && agentRunning ? handleSteer : undefined}
++      onFollowUp={!workflowPrompt && agentRunning ? handleFollowUp : undefined}
++      onPromptWithStreamingBehavior={!workflowPrompt && agentRunning ? handlePromptWithStreamingBehavior : undefined}
++      isStreaming={sessionBusy && !workflowPrompt}
+       model={displayModelValue}
+       isAutoModelSelection={isAutoModelSelection}
+       modelNames={modelNames}
+@@ -996,7 +1009,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+       slashCommandsLoading={slashCommandsLoading}
+       onLoadSlashCommands={loadSlashCommands}
+       onGetArgumentCompletions={requestArgumentCompletions}
+-      extensionUiOpen={Boolean(extensionDialog || extensionCustomUi)}
++      extensionUiOpen={Boolean((extensionDialog && !workflowPrompt) || extensionCustomUi)}
+       extensionUiWaiting={extensionUiWaiting}
+       onBuiltinCommand={handleBuiltinSlashCommand}
+       soundEnabled={soundEnabled}
+@@ -1087,7 +1100,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+         >
+           <NoticeShelf notices={notices} floating onPauseChange={setNoticePaused} />
+         </div>
+-        {extensionDialog && (
++        {extensionDialog && !workflowPrompt && (
+           <ExtensionDialog key={extensionDialog.id} request={extensionDialog} waitingCount={waitingExtensionDialogCount} onRespond={respondToExtensionUi} />
+         )}
+         {extensionCustomUi && (
+@@ -1294,7 +1307,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+                 // Only notice lines, from steps that show nothing else: no fold for them.
+                 if (processMessageCount === 0) rendered.push(...processViews);
+                 else if (processViews.length > 0) {
+-                  const answered = collapsesProcessDetails(finalAnswerMessage);
+                   // The steps inside the fold: the final message's own notices and usage go under its answer.
+                   const foldedMessages = messages.slice(userIdx + 1, finalAnswerMessage ? finalAssistantIdx : finalAssistantIdx + 1);
+                   rendered.push(
+@@ -1302,12 +1314,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+                       key={`process-group-${messageKeys[groupStartIdx]}`}
+                       ref={processRefIdx === undefined ? undefined : (el) => { messageRefs.current[processRefIdx] = el; }}
+                     >
+-                      {/* Re-key on answer availability: useState reads defaultExpanded only
+-                          on mount, so a turn first rendered without an answer (expanded)
+-                          would otherwise stay open once its answer shows up, e.g. when
+-                          switching between an answered and an unanswered leaf of the same
+-                          turn. Manual toggles survive every other re-render. */}
+-                      <ProcessDetailsGroup key={answered ? "answered" : "unanswered"} messageCount={processMessageCount} toolCallCount={processToolCount} durationMs={turnDurationMs} cost={sumCost(foldedMessages)} cacheMisses={summarizeCacheMisses(foldedMessages)} defaultExpanded={!answered} reveal={revealProcess} t={t}>
++                      <ProcessDetailsGroup messageCount={processMessageCount} toolCallCount={processToolCount} durationMs={turnDurationMs} cost={sumCost(foldedMessages)} cacheMisses={summarizeCacheMisses(foldedMessages)} reveal={revealProcess} t={t}>
+                         {processViews}
+                       </ProcessDetailsGroup>
+                     </div>,
+@@ -1387,20 +1394,25 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+             {pendingBash?.liveOutput && !pendingBash.result && (
+               // Its last lines while it runs, at most as many rows once wrapped, as pi's
+               // TUI previews a command: the box keeps the bottom rows, a long line's end.
+-              <div
+-                aria-live="off"
+-                className="rounded-md border border-border px-2.5 py-1.5 font-mono text-[12px] leading-[1.45] text-text-muted"
+-                style={{ marginTop: -2, background: "var(--tool-bg)" }}
+-              >
++              <details className="py-1 text-xs text-text-muted">
++                <summary className="cursor-pointer">{t("chat.processDetails")}</summary>
+                 <pre
++                  aria-live="off"
+                   className="m-0 flex flex-col justify-end overflow-hidden whitespace-pre-wrap break-words"
+                   style={{ maxHeight: `${LIVE_OUTPUT_PREVIEW_LINES * 1.45}em` }}
+                 >
+                   <span>{liveOutputPreview(pendingBash.liveOutput)}</span>
+                 </pre>
+-              </div>
++              </details>
+             )}
+ 
++            {workflowPrompt && (
++              <p role="status" className="my-3 whitespace-pre-wrap break-words">
++                {workflowPrompt.title}{"\n\n"}{workflowPrompt.detail}
++                {workflowPrompt.yes && `\n\n请在聊天输入框回复「${workflowPrompt.yes}」或「${workflowPrompt.no}」。`}
++                {invalidWorkflowReply === workflowPrompt.request.id && "\n请按上面的说明回复纯文本，不要附加图片或会话引用。"}
++              </p>
++            )}
+             <div ref={promptAnchorSpacerRef} aria-hidden="true" />
+             </div>
+           </div>
+@@ -1527,10 +1539,20 @@ const StreamingReply = memo(function StreamingReply({ store, onCommit, toolResul
+   onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
+   onOpenSubagent?: (sessionId: string, label: string) => void;
+ }) {
++  const { t } = useI18n();
+   const message = useStreamingSelector(store, selectStreamingMessage);
+   useLayoutEffect(onCommit, [message, onCommit]);
+   if (!message) return null;
+-  return <MessageView key={streamRateKey(message)} message={message} toolResults={toolResults} isStreaming modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} />;
++  const { answerBlocks, processBlocks } = splitFinalAssistantBlocks(message, { isStreaming: true });
++  const view = (content: typeof message.content) => <MessageView key={streamRateKey(message)} message={{ ...message, content }} toolResults={toolResults} isStreaming modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} />;
++  return <>
++    {processBlocks.length > 0 && (
++      <ProcessDetailsGroup messageCount={1} toolCallCount={countToolCallBlocks(processBlocks)} t={t}>
++        {view(processBlocks)}
++      </ProcessDetailsGroup>
++    )}
++    {answerBlocks.length > 0 && view(answerBlocks)}
++  </>;
+ });
+ 
+ // A one-line notice is exactly as tall as its entrance animation pins it, and
+diff --git a/e2e/extension-dialog.mjs b/e2e/extension-dialog.mjs
+index a047648..42f6f29 100644
+--- a/e2e/extension-dialog.mjs
++++ b/e2e/extension-dialog.mjs
+@@ -5,7 +5,11 @@ export const extensionSource = `export default function (pi) {
+   pi.registerCommand("e2e-dialog", {
+     handler: async (mode, ctx) => {
+       let result;
+-      if (mode === "timeout") {
++      if (mode === "workflow-confirm") {
++        result = await ctx.ui.confirm("[pi-dev-workflow:chat-confirm] E2E 执行门禁", "npm test");
++      } else if (mode === "workflow-decision") {
++        result = await ctx.ui.input("[pi-dev-workflow:chat-decision] E2E 业务决策", "请回复具体选择。");
++      } else if (mode === "timeout") {
+         await ctx.ui.select("E2E timeout", ["Wait"], { timeout: 4000 });
+         result = await ctx.ui.input("E2E after timeout");
+       } else if (mode === "select") {
+@@ -100,6 +104,29 @@ export async function checkExtensionDialogs(page, artifacts, width) {
+   };
+ 
+   try {
++    const workflowComposer = page.locator("textarea").last();
++    for (const [mode, title, answer, result] of [
++      ["workflow-confirm", "E2E 执行门禁", text => text.match(/批准 [a-f0-9]{8}/)[0], "true"],
++      ["workflow-decision", "E2E 业务决策", () => "选 A，保持兼容。", "选 A，保持兼容。"],
++    ]) {
++      await workflowComposer.fill(`/e2e-dialog ${mode}`);
++      await page.getByRole("button", { name: "Send", exact: true }).click();
++      const prompt = page.getByRole("status").filter({ hasText: title });
++      await prompt.waitFor();
++      assert.equal(await page.getByRole("dialog").filter({ hasText: title }).count(), 0);
++      const before = commands.length;
++      await workflowComposer.fill("继续");
++      await page.getByRole("button", { name: "Send", exact: true }).click();
++      await page.getByText(/请按上面的说明回复纯文本/).waitFor();
++      assert.equal(commands.length, before);
++      await workflowComposer.fill(answer(await prompt.textContent()));
++      await page.getByRole("button", { name: "Send", exact: true }).click();
++      await prompt.waitFor({ state: "hidden" });
++      await finish(mode, result);
++      assert.equal(commands.slice(before).filter(command => command.type === "extension_ui_response").length, 1);
++      assert.equal(commands.slice(before).some(command => command.type === "prompt"), false);
++    }
++
+     const select = await start("select");
+     await page.waitForFunction(() => document.activeElement?.textContent === "Option 1");
+     for (const [key, expected] of [["ArrowUp", "Option 30"], ["ArrowDown", "Option 1"], ["ArrowRight", "Option 2"], ["ArrowLeft", "Option 1"], ["End", "Option 30"], ["Home", "Option 1"], ["End", "Option 30"]]) {
+diff --git a/lib/workflow-chat-reply.test.mjs b/lib/workflow-chat-reply.test.mjs
+new file mode 100644
+index 0000000..021d956
+--- /dev/null
++++ b/lib/workflow-chat-reply.test.mjs
+@@ -0,0 +1,26 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { workflowChatPrompt, workflowChatReply } from "./workflow-chat-reply.ts";
++
++function confirm(id, title = "[pi-dev-workflow:chat-confirm] 执行门禁") {
++  return { method: "confirm", id, title, message: "npm test" };
++}
++
++test("授权回复与当前请求绑定，不接受继续或旧授权码", () => {
++  const current = workflowChatPrompt(confirm("3cf645a1-test"));
++  const previous = workflowChatPrompt(confirm("13d56b4e-test"));
++  assert.equal(current.title, "执行门禁");
++  assert.equal(current.detail, "npm test");
++  assert.equal(workflowChatReply(current, "继续"), undefined);
++  assert.equal(workflowChatReply(current, previous.yes), undefined);
++  assert.deepEqual(workflowChatReply(current, current.yes), { confirmed: true });
++  assert.deepEqual(workflowChatReply(current, current.no), { confirmed: false });
++  assert.equal(workflowChatPrompt(confirm("other", "普通扩展确认")), undefined);
++});
++
++test("业务回复保留原有文本而不发送授权布尔值", () => {
++  const current = workflowChatPrompt({ method: "input", id: "decision",
++    title: "[pi-dev-workflow:chat-decision] 选择响应字段", placeholder: "请逐项回复" });
++  assert.equal(workflowChatReply(current, "继续！"), undefined);
++  assert.deepEqual(workflowChatReply(current, " 1. 选 A\n2. 保持兼容。 "), { value: "1. 选 A\n2. 保持兼容。" });
++});
+diff --git a/lib/workflow-chat-reply.ts b/lib/workflow-chat-reply.ts
+new file mode 100644
+index 0000000..9e18c73
+--- /dev/null
++++ b/lib/workflow-chat-reply.ts
+@@ -0,0 +1,26 @@
++import type { ExtensionUiRequest } from "./types";
++
++const confirmPrefix = "[pi-dev-workflow:chat-confirm] ";
++const decisionPrefix = "[pi-dev-workflow:chat-decision] ";
++
++export function workflowChatPrompt(request: ExtensionUiRequest | null | undefined) {
++  if (request?.method === "confirm" && request.title.startsWith(confirmPrefix)) {
++    const code = request.id.slice(0, 8);
++    return { request, title: request.title.slice(confirmPrefix.length),
++      detail: request.message, yes: `批准 ${code}`, no: `拒绝 ${code}` };
++  }
++  if (request?.method === "input" && request.title.startsWith(decisionPrefix)) {
++    return { request, title: request.title.slice(decisionPrefix.length),
++      detail: request.placeholder };
++  }
++}
++
++export function workflowChatReply(prompt: NonNullable<ReturnType<typeof workflowChatPrompt>>, text: string) {
++  const value = text.trim();
++  if (prompt.yes !== undefined) {
++    if (value === prompt.yes) return { confirmed: true };
++    if (value === prompt.no) return { confirmed: false };
++  } else if (value && !/^(?:(?:请)?继续(?:执行|任务)?|确认|同意|批准|好的?|ok|yes|continue)[。！!\s]*$/iu.test(value)) {
++    return { value };
++  }
++}

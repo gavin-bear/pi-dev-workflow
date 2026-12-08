@@ -450,6 +450,30 @@ test('Guided and Auto scope preflight does not create a task; Manual still works
   assert.equal(h.calls.length, 0);
 });
 
+test('document discovery prompts before persisting a new Guided or Auto task', async t => {
+  const h = await harness(t);
+  await trackScopeOverflow(h);
+  await mkdir(join(h.cwd, 'docs/bloom'), { recursive: true });
+  await writeFile(join(h.cwd, 'docs/bloom/guide.md'), 'document');
+  h.git('add', 'docs');
+  const request = '根据「docs/bloom」更新标签';
+  const prompts = [];
+  h.ctx.ui.confirm = async (title, detail) => { prompts.push({ title, detail }); return false; };
+  for (const mode of ['guided', 'auto']) {
+    await h.run('dev', `--${mode} ${request}`);
+    assert.equal(await manualState(h), undefined);
+    assert.match(prompts.at(-1).title, /只读文档/);
+    assert.deepEqual(JSON.parse(prompts.at(-1).detail).readFiles, ['docs/bloom/guide.md']);
+  }
+  h.ctx.ui.confirm = async title => title === '只读文档授权';
+  await h.run('dev', `--guided ${request}`);
+  const task = await manualState(h);
+  assert.deepEqual(task.documentScope.documents, ['docs/bloom/guide.md']);
+  assert.equal(task.phase, 'requirements');
+  assert.equal(task.authorization, undefined);
+  assert.equal(h.calls.length, 0);
+});
+
 test('automatic resume preserves task and phase on scope error, and reopens approval after config repair', async t => {
   const h = await harness(t);
   await trackScopeOverflow(h);

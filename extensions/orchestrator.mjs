@@ -204,7 +204,7 @@ export async function runAutopilot(task, io) {
           delete automation.pendingHighRiskWrite;
           await save();
         }
-        if (phase === 'requirements' && task.lightweight && !task.risk && !automation.pending?.evidence) {
+        if (phase === 'requirements' && task.lightweight && !task.risk && !automation.pending?.evidence && !io.separateBriefing) {
           const phases = ['requirements', 'design', 'planning'];
           const combined = automation.brief ?? await invoke('brief', () => io.generate('brief', task));
           requireEvidence(object(combined) && Object.keys(combined).every(key => phases.includes(key) || key === 'assessment') &&
@@ -255,6 +255,8 @@ export async function runAutopilot(task, io) {
         } else if (phase === 'development') {
           if (task.outputs.requirements?.browserGate && io.gates) engine.gateRequirements(task,io.gates);
 
+          await io.prepareDevelopment?.();
+          check();
           if (task.rework) automation.repairPrompt = repairPrompt();
           task.workRuns = (task.workRuns ?? 0) + 1;
           const value = await invoke(phase, () => io.develop(task));

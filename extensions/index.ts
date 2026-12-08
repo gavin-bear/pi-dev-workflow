@@ -19,7 +19,7 @@ import { abandon, acceptanceRecord, advance, atomicJson, concludeVerification, c
 import { captureRevision, changedText, digest, readBoundedFile } from './revision.mjs';
 import { callMetrics, compareEvaluations, evaluationRuns, modelStats, taskMetrics } from './evaluation.mjs';
 import { suites } from '../evaluation/scenarios.mjs';
-import { AutopilotScopeError, createAutopilotIO, gateApproval, gateDiagnostic, resolveAutopilotScope } from './autopilot-runtime.mjs';
+import { AutopilotScopeError, createAutopilotIO, gateApproval, gateDiagnostic, prepareAutopilotScope } from './autopilot-runtime.mjs';
 
 const runFile = promisify(execFile);
 const STATE = 'pi-dev-workflow/run-v1';
@@ -818,10 +818,17 @@ ${JSON.stringify({
     pi.sendMessage({ customType: 'pi-dev-workflow/scope-block', display: true, content: [
       task ? describeTask(task) + ' · 文件授权受阻' : '未创建任务 · 文件授权受阻',
       error.message,
-      `编辑工作流配置 ${JSON.stringify(configPath())}，项目键为 ${JSON.stringify(cwd)}。`,
-      `在 ${scope}.files 中填入需要读取或改写的现有文件，在 ${scope}.createFiles 中填入要创建的文件。两项均使用仓库相对的精确文件路径；没有新文件可写 []。`,
-      task ? '保存配置后运行 /dev-resume，继续原任务并确认授权。' : '保存配置后重新运行原创建命令，再确认授权。'
+      ...(error.retryWithoutConfig ? [task ? '如要继续，请重新运行 /dev-resume 并确认授权。' : '如要继续，请重新运行原创建命令并确认授权。'] : [
+        `编辑工作流配置 ${JSON.stringify(configPath())}，项目键为 ${JSON.stringify(cwd)}。`,
+        `在 ${scope}.files 中填入需要读取或改写的现有文件，在 ${scope}.createFiles 中填入要创建的文件。两项均使用仓库相对的精确文件路径；没有新文件可写 []。`,
+        task ? '保存配置后运行 /dev-resume，继续原任务并确认授权。' : '保存配置后重新运行原创建命令，再确认授权。'
+      ])
     ].join('\n\n') }, { triggerTurn: false });
+  }
+
+  function confirmDocumentReads(ctx, readFiles) {
+    return confirm(ctx, '只读文档授权', JSON.stringify({ readFiles, writeFiles: [], createFiles: [],
+      boundary: '只批准这些精确路径；内容可能发送给已批准的模型提供方。不会因此授权写入或读取目录新增文件。' }, null, 2));
   }
 
   async function executeAutopilot(ctx, resuming = false) {
@@ -849,6 +856,7 @@ ${JSON.stringify({
         const io = await createAutopilotIO({
           task, cwd, config, gates, ctx, capabilities, worktreeRoot: dirname(store.path),
           loadAgent: async () => (await import('@earendil-works/pi-agent-core')).Agent,
+          confirmDocuments: readFiles => confirmDocumentReads(ctx, readFiles),
           refreshKnowledge: async () => relevantKnowledge(
             await notesDirectory(config,cwd,false).catch(()=>undefined),
             await knowledgeIndex(dirname(store.path)), task.options.taskText
@@ -918,6 +926,10 @@ ${JSON.stringify({
         const finish=task.phase==='accepted' ? ' · '+task.acceptance.files.length+' 个变更文件 · '+task.acceptance.commit.slice(0,12)+
           ' · 门禁 '+task.acceptance.verification.rows.length+' 项 · 独立审查通过 · 详细报告 /dev-state --report' : '';
         notify(ctx, describeTask(task) + finish + (task.automation?.paused ? ' · 已暂停 · ' + task.automation.reason : ''));
+        if (io.separateBriefing && task.automation?.paused && task.automation.reason === 'permission') {
+          pi.sendMessage({ customType: 'pi-dev-workflow/scope-block', display: true,
+            content: `${describeTask(task)}\n\n${task.automation.detail}\n\n请核对范围后运行 /dev-resume。` }, { triggerTurn: false });
+        }
       });
     } finally {
       autopilotController = undefined;
@@ -998,9 +1010,13 @@ ${JSON.stringify({
     }
     const created = await projectState(ctx, async (store, cwd) => {
       if (store.task && !terminal(store.task.phase)) throw new Error('当前工作区已有任务。用 /dev-resume 继续');
+      let documents;
       if (options.runMode !== 'manual') {
-        try { await resolveAutopilotScope(cwd, config); }
+        try { ({ documents } = await prepareAutopilotScope(cwd, config, options)); }
         catch (error) { return reportScopeBlock(error, cwd); }
+        if (documents && !await confirmDocumentReads(ctx, documents)) {
+          return reportScopeBlock(new AutopilotScopeError('只读文档授权未获确认，未启动 Agent。', { retryWithoutConfig: true }), cwd);
+        }
       }
       const inventory=await projectInventory(cwd);
       const capabilities=projectCapabilities(options,config,cwd,inventory,plan);
@@ -1011,6 +1027,7 @@ ${JSON.stringify({
       }
       if (options.skillTrial && !await confirm(ctx,'本任务使用指定候选 Skill 试验？',JSON.stringify(options.skillTrial))) return;
       const task = createTask(options, plan, await gitVersion(cwd));
+      if (documents) task.documentScope = { documents };
       task.projectProfile=capabilities.profile;
       const required=configuredGates.filter(isBrowserGate);
       if (required.length) {

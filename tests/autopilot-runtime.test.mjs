@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createTask } from '../extensions/engine.mjs';
-import { createAutopilotIO, resolveAutopilotScope } from '../extensions/autopilot-runtime.mjs';
+import { createAutopilotIO, prepareAutopilotScope, resolveAutopilotScope } from '../extensions/autopilot-runtime.mjs';
 import { runAutopilot } from '../extensions/orchestrator.mjs';
 
 async function repo(t, extra = []) {
@@ -74,6 +74,129 @@ async function setup(t, action, config = {}, extra = []) {
     save: async () => {}, confirm: async () => true, status: () => {} });
   return { task, io, cwd, gates };
 }
+
+test('document discovery handles quoted paths in a large repository and never auto-expands prior approval', async t => {
+  const { cwd } = await repo(t, Array.from({ length: 1115 }, (_, i) => `other-${i}.txt`));
+  await mkdir(join(cwd, 'docs/bloom/sub'), { recursive: true });
+  for (const path of ['docs/总览.md', 'docs/bloom/feature.md', 'docs/bloom/sub/another.md', 'docs/bloom/code.ts']) {
+    await writeFile(join(cwd, path), 'fixture');
+  }
+  const gitAdd = (...paths) => execFileSync('git', ['add', '--', ...paths], { cwd });
+  gitAdd('docs');
+  const options = { taskText: '根据「docs/总览.md」启动，到「docs/bloom」按功能点读取' };
+  const result = await prepareAutopilotScope(cwd, {}, options);
+  assert.deepEqual(result.documents, ['docs/bloom/feature.md', 'docs/bloom/sub/another.md', 'docs/总览.md']);
+  assert.deepEqual(result.approvedFiles, []);
+  await writeFile(join(cwd, 'docs/bloom/local.md'), 'explicit non-tracked document');
+  assert.deepEqual((await prepareAutopilotScope(cwd, {}, { taskText: '查看「docs/bloom/local.md」' })).documents, ['docs/bloom/local.md']);
+  assert.deepEqual((await prepareAutopilotScope(cwd, {}, options)).documents, result.documents);
+  await writeFile(join(cwd, 'docs/bloom/new.md'), 'added after approval');
+  gitAdd('docs/bloom/new.md');
+  assert.deepEqual((await prepareAutopilotScope(cwd, {}, options, result.documents)).documents, result.documents);
+  await assert.rejects(prepareAutopilotScope(cwd, {}, { taskText: '查看「docs/bloom/*.md」' }), /不.*合法/);
+  await assert.rejects(prepareAutopilotScope(cwd, {}, { taskText: '查看「docs/missing.md」' }), /不是可读取/);
+  await mkdir(join(cwd, 'docs/.pi'), { recursive: true });
+  await writeFile(join(cwd, 'docs/.pi/private.md'), 'protected fixture');
+  await assert.rejects(prepareAutopilotScope(cwd, {}, { taskText: '查看「docs/.pi/private.md」' }), /不是可读取/);
+  const config = { autopilot: { scopes: { [cwd]: { files: ['app.txt'] } } } };
+  assert.deepEqual((await prepareAutopilotScope(cwd, config, options)).approvedFiles, ['app.txt']);
+});
+
+for (const runMode of ['auto', 'guided']) test(`${runMode} reads documents then pauses for exact writes; resumes same task`, async t => {
+  const { cwd } = await repo(t, ['guide.md', 'extra.txt']);
+  const options = { taskText: '按照「guide.md」更新标签', runMode };
+  const baseline = execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
+  const task = createTask(options, { kind: 'feature', risk: false, lightweight: true }, baseline);
+  let approvals = [], calls = [], permitWrites = false;
+  const open = () => createAutopilotIO({ task, cwd, config: {}, gates: [], save: async () => {},
+    ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
+    confirmDocuments: async files => { approvals.push('docs'); assert.deepEqual(files, ['guide.md']); return true; },
+    confirm: async (kind, detail) => {
+      approvals.push(kind);
+      if (kind !== 'write-scope') return true;
+      assert.deepEqual(detail.files, ['app.txt', 'new.txt']);
+      assert.deepEqual(detail.createFiles, ['new.txt']);
+      return permitWrites;
+    },
+    Agent: fixtureAgent(async ({ phase, approvedFiles }, tools) => {
+      calls.push(phase);
+      const read = (path) => tools[0].execute('read', { path });
+      if (phase === 'requirements') {
+        assert.notEqual((await read('guide.md')).isError, true);
+        assert.ok(!approvedFiles.includes('app.txt'));
+        assert.equal(tools.length, 1);
+        if (!approvedFiles.includes('extra.txt')) return { requestReadFiles: ['extra.txt'] };
+        assert.notEqual((await read('extra.txt')).isError, true);
+        return { scope: 'Label only', criteria: ['Label matches'] };
+      }
+      if (phase === 'design') return { design: 'Change the label', rollback: 'Restore the label' };
+      if (phase === 'planning') return { steps: ['Update label and add test'], writeFiles: ['app.txt'], createFiles: ['new.txt'] };
+      const writer = tools.find(tool => tool.name === 'write_worker_file');
+      assert.notEqual((await read('app.txt')).isError, true);
+      assert.notEqual((await writer.execute('write', { path: 'app.txt', content: 'new label\n' })).isError, true);
+      assert.notEqual((await writer.execute('write', { path: 'new.txt', content: 'new test\n' })).isError, true);
+      return { implementation: 'Updated approved files' };
+    })
+  });
+  const id = task.id;
+  await runAutopilot(task, await open());
+  assert.deepEqual(calls, ['requirements', 'requirements', 'design', 'planning']);
+  assert.equal(task.phase, 'development');
+  assert.equal(task.automation.reason, 'permission');
+  assert.equal(task.workRuns, 0);
+  assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'original\n');
+  assert.equal(approvals.includes('requirements'), runMode === 'guided');
+  assert.equal(approvals.includes('planning'), runMode === 'guided');
+
+  permitWrites = true;
+  approvals = [];
+  await runAutopilot(task, await open());
+  assert.equal(task.id, id);
+  assert.equal(task.phase, 'verification');
+  assert.deepEqual(approvals, ['write-scope']);
+  assert.equal(await readFile(join(cwd, 'guide.md'), 'utf8'), 'original\n');
+  assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'new label\n');
+});
+
+test('document mode denies out-of-scope reads and refuses to write to read-only documents', async t => {
+  const { cwd, baseline } = await repo(t, ['guide.md']);
+  const task = createTask({ taskText: 'Use `guide.md` to update label', runMode: 'auto' }, { kind: 'feature' }, baseline);
+  let writerCalls = 0;
+  const io = await createAutopilotIO({ task, cwd, config: {}, gates: [], save: async () => {},
+    ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
+    confirmDocuments: async () => true, confirm: async () => true,
+    Agent: fixtureAgent(async ({ phase }, tools) => {
+      if (phase === 'planning') return { steps: ['Update label'], writeFiles: ['app.txt'], createFiles: [] };
+      if (phase === 'requirements') await tools[0].execute('read', { path: 'app.txt' });
+      if (phase === 'development') {
+        await tools[0].execute('read', { path: 'guide.md' });
+        writerCalls++;
+        await tools[1].execute('write', { path: 'guide.md', content: 'not allowed' });
+      }
+      return { implementation: 'Not authorized' };
+    })
+  });
+  await assert.rejects(io.generate('requirements'), { code: 'permission' });
+  task.outputs.planning = await io.generate('planning');
+  await assert.rejects(io.develop(), { code: 'permission' });
+  assert.equal(writerCalls, 1);
+  assert.equal(await readFile(join(cwd, 'guide.md'), 'utf8'), 'original\n');
+});
+
+test('document planning rejects a write proposal larger than 80 paths', async t => {
+  const { cwd, baseline } = await repo(t, ['guide.md']);
+  const task = createTask({ taskText: 'Use `guide.md` to update label', runMode: 'auto' }, { kind: 'feature' }, baseline);
+  let count = 80;
+  const io = await createAutopilotIO({ task, cwd, config: {}, gates: [], save: async () => {},
+    ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
+    confirmDocuments: async () => true, confirm: async () => true,
+    Agent: fixtureAgent(() => ({ steps: ['Update label'], writeFiles: ['app.txt'],
+      createFiles: Array.from({ length: count - 1 }, (_, i) => `new-${i}.txt`) }))
+  });
+  assert.deepEqual(await io.generate('planning'), { steps: ['Update label'] });
+  count = 81;
+  await assert.rejects(io.generate('planning'), /最多 80 项/);
+});
 
 test('phase generator returns actual structured response and records native model usage', async t => {
   const { io, task } = await setup(t, () => ({ scope: 'Label only', criteria: ['Label changes correctly'] }));

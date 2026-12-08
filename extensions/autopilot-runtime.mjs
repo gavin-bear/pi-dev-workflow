@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, lstat, mkdir, open, realpath, stat } from 'node:fs/promises';
+import { access, lstat, mkdir, open, readdir, realpath, stat } from 'node:fs/promises';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -140,50 +140,68 @@ export async function resolveAutopilotScope(cwd, config) {
   return { files, createFiles, approvedFiles };
 }
 
-// 只解析需求中明确点名的 Markdown 文件和 docs/ 路径，不猜测目录或使用通配符。
+// 引号可包裹含空格或无扩展名的路径；普通引号文字不视为文件引用。
 function documentReferences(text) {
-  return [...new Set([...text.matchAll(/「([^」]+)」|`([^`]+)`|“([^”]+)”|"([^"\n]+)"|(?:^|[\s，。；：、（(])((?:docs\/)[^\s，。；：、（）(),;]+|[^\s，。；：、（）(),;]+\.md)(?=$|[\s，。；：、（）(),;])/giu)]
-    .map(match => match.slice(1).find(Boolean)).filter(path => /^docs(?:\/|$)/u.test(path) || /\.md$/iu.test(path))
-    .map(path => path.replace(/\/$/u, '')))];
+  return [...new Set([...text.matchAll(/「([^」]+)」|`([^`]+)`|“([^”]+)”|"([^"\n]+)"|(?:^|[\s，。；：、（(])([^\s，。；：、（）(),;「」`“”"]+)(?=$|[\s，。；：、（）(),;])/gu)]
+    .map(match => match.slice(1, 5).find(Boolean) ?? match[5]?.match(/^(?:docs|[^\s:]+\/[^\s:]*|[^\s:]+\.[a-z][\w-]*)$/iu)?.[0])
+    .filter(Boolean).map(path => path.replace(/\/$/u, '')))];
 }
 
-async function exactScopeTarget(cwd, path, create = false) {
-  if (!validProjectFile(path) || globSyntax.test(path)) return false;
+async function exactScopeEntry(cwd, path, create = false) {
+  if (!validProjectFile(path) || globSyntax.test(path)) return;
   const target = await resolveSafeTarget(cwd, path, create);
-  if (!target || target.actual !== target.candidate) return false;
+  if (!target || target.actual !== target.candidate) return;
   const entry = await lstat(target.candidate).catch(cause => {
     if (cause.code !== 'ENOENT') throw cause;
   });
-  return entry ? entry.isFile() : create;
+  return { entry, candidate: target.candidate };
 }
 
-const trackedPaths = async cwd => (await gitRead(cwd, ['ls-files', '-z'])).split('\0').filter(Boolean);
+async function exactScopeTarget(cwd, path, create = false) {
+  const target = await exactScopeEntry(cwd, path, create);
+  return Boolean(target && (target.entry ? target.entry.isFile() : create));
+}
 
 export async function prepareAutopilotScope(cwd, config, options, approvedDocuments) {
   if (config.autopilot?.scopes?.[cwd]) return resolveAutopilotScope(cwd, config);
-  const references = documentReferences(options.taskText ?? '');
-  if (!references.length) return resolveAutopilotScope(cwd, config);
-  const tracked = new Set(await trackedPaths(cwd));
-  const explicitDocuments = new Set(references.filter(path => /\.md$/iu.test(path)));
   const documents = new Set();
-  for (const [index, ref] of references.entries()) {
-    if (!validProjectFile(ref) || globSyntax.test(ref)) throw new AutopilotScopeError(`第 ${index + 1} 个文档引用不是合法的精确项目路径。请修正需求中的文档路径。`);
-    if (explicitDocuments.has(ref)) {
-      if ((approvedDocuments && !approvedDocuments.includes(ref)) || !await exactScopeTarget(cwd, ref)) {
-        throw new AutopilotScopeError(`第 ${index + 1} 个文档引用不是可读取的精确文件。请核对需求中的路径。`);
-      }
-      documents.add(ref);
-      continue;
-    }
-    const candidates = [...(approvedDocuments ?? tracked)].filter(path => path.startsWith(ref + '/') && /\.md$/iu.test(path));
+  const scopeError = message => new AutopilotScopeError(message, { retryWithoutConfig: true });
+  const add = path => {
+    documents.add(path);
+    if (documents.size > maxScopeFiles) throw scopeError(`只读文件候选超过 ${maxScopeFiles} 项。请指定更小的目录或按功能点拆批。`);
+  };
+  async function collect(path, target) {
+    if (target?.entry?.isFile()) { add(path); return true; }
+    if (!target?.entry?.isDirectory()) return false;
     let found = false;
-    for (const path of candidates) {
-      if ((tracked.has(path) || explicitDocuments.has(path)) && await exactScopeTarget(cwd, path)) { documents.add(path); found = true; }
-      else if (approvedDocuments) throw new AutopilotScopeError('已批准的目录文档不再是安全的 Git 跟踪文件。请配置精确 scope 后重试。');
+    for (const child of await readdir(target.candidate, { withFileTypes: true })) {
+      if (!child.isFile() && !child.isDirectory()) continue;
+      const childPath = `${path}/${child.name}`;
+      if (await collect(childPath, await exactScopeEntry(cwd, childPath))) found = true;
     }
-    if (!found) throw new AutopilotScopeError(`第 ${index + 1} 个目录没有安全的 Git 跟踪 Markdown 文件。请直接点名需要读取的文档。`);
+    return found;
   }
-  if (documents.size > maxScopeFiles) throw new AutopilotScopeError(`只读文档候选 ${documents.size} 项，上限 ${maxScopeFiles} 项。请指定更小的目录或按功能点拆批。`);
+  if (approvedDocuments) {
+    // 恢复任务只复核原清单，不重新扫描目录。
+    for (const path of approvedDocuments) {
+      if (!await exactScopeTarget(cwd, path)) throw scopeError('已批准的文件不再可安全读取。请核对原授权路径。');
+      add(path);
+    }
+  } else {
+    for (const ref of documentReferences(options.taskText ?? '')) {
+      const looksLikePath = ref === 'docs' || /[/\\]|\.[\w-]+$/u.test(ref);
+      if (!validProjectFile(ref) || globSyntax.test(ref)) {
+        if (looksLikePath) throw scopeError('文件引用不是合法的精确项目路径。请修正需求中的路径。');
+        continue;
+      }
+      const target = await exactScopeEntry(cwd, ref);
+      if (!target && !looksLikePath) continue;
+      if (!await collect(ref, target)) {
+        throw scopeError('点名路径不是可读取的文件，或目录中没有可安全读取的文件。请核对需求中的路径。');
+      }
+    }
+  }
+  if (!documents.size) return resolveAutopilotScope(cwd, config);
   return { documents: [...documents].sort(), files: [], createFiles: [], approvedFiles: [] };
 }
 
@@ -457,10 +475,9 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     if (additionalReads.length + documents.length + paths.length > maxScopeFiles) {
       throw error('permission', `只读文件合计最多 ${maxScopeFiles} 项，请按功能点拆批`);
     }
-    const tracked = new Set(await trackedPaths(cwd));
     for (const path of paths) {
-      if (readableFiles().includes(path) || !tracked.has(path) || !await exactScopeTarget(cwd, path)) {
-        throw error('permission', '补充只读清单须是未授权且安全的 Git 跟踪文件');
+      if (readableFiles().includes(path) || !await exactScopeTarget(cwd, path)) {
+        throw error('permission', '补充只读清单须是未授权且安全的现有文件');
       }
     }
     if (!paths.length || await confirm('document-read-extension', { readFiles: paths, writeFiles: [] }) !== true) {

@@ -85,11 +85,13 @@ test('document discovery handles quoted paths in a large repository and never au
   gitAdd('docs');
   const options = { taskText: '根据「docs/总览.md」启动，到「docs/bloom」按功能点读取' };
   const result = await prepareAutopilotScope(cwd, {}, options);
-  assert.deepEqual(result.documents, ['docs/bloom/feature.md', 'docs/bloom/sub/another.md', 'docs/总览.md']);
+  assert.deepEqual(result.documents, ['docs/bloom/code.ts', 'docs/bloom/feature.md', 'docs/bloom/sub/another.md', 'docs/总览.md']);
   assert.deepEqual(result.approvedFiles, []);
-  await writeFile(join(cwd, 'docs/bloom/local.md'), 'explicit non-tracked document');
-  assert.deepEqual((await prepareAutopilotScope(cwd, {}, { taskText: '查看「docs/bloom/local.md」' })).documents, ['docs/bloom/local.md']);
-  assert.deepEqual((await prepareAutopilotScope(cwd, {}, options)).documents, result.documents);
+  await writeFile(join(cwd, '.gitignore'), 'docs/bloom/local\n');
+  await writeFile(join(cwd, 'docs/bloom/local'), 'ignored file without extension');
+  await writeFile(join(cwd, 'LICENSE'), 'root file without extension');
+  assert.deepEqual((await prepareAutopilotScope(cwd, {}, { taskText: '请先 查看「docs/bloom/local」，再读取「LICENSE」' })).documents, ['LICENSE', 'docs/bloom/local']);
+  assert.deepEqual((await prepareAutopilotScope(cwd, {}, options)).documents, [...result.documents, 'docs/bloom/local'].sort());
   await writeFile(join(cwd, 'docs/bloom/new.md'), 'added after approval');
   gitAdd('docs/bloom/new.md');
   assert.deepEqual((await prepareAutopilotScope(cwd, {}, options, result.documents)).documents, result.documents);
@@ -98,6 +100,7 @@ test('document discovery handles quoted paths in a large repository and never au
   await mkdir(join(cwd, 'docs/.pi'), { recursive: true });
   await writeFile(join(cwd, 'docs/.pi/private.md'), 'protected fixture');
   await assert.rejects(prepareAutopilotScope(cwd, {}, { taskText: '查看「docs/.pi/private.md」' }), /不是可读取/);
+  assert.ok(!(await prepareAutopilotScope(cwd, {}, { taskText: '查看「docs」' })).documents.includes('docs/.pi/private.md'));
   const config = { autopilot: { scopes: { [cwd]: { files: ['app.txt'] } } } };
   assert.deepEqual((await prepareAutopilotScope(cwd, config, options)).approvedFiles, ['app.txt']);
 });

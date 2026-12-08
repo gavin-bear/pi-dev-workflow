@@ -454,8 +454,8 @@ test('document discovery prompts before persisting a new Guided or Auto task', a
   const h = await harness(t);
   await trackScopeOverflow(h);
   await mkdir(join(h.cwd, 'docs/bloom'), { recursive: true });
+  await writeFile(join(h.cwd, '.gitignore'), 'docs/\n');
   await writeFile(join(h.cwd, 'docs/bloom/guide.md'), 'document');
-  h.git('add', 'docs');
   const request = '根据「docs/bloom」更新标签';
   const prompts = [];
   h.ctx.ui.confirm = async (title, detail) => { prompts.push({ title, detail }); return false; };

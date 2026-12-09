@@ -367,6 +367,33 @@ export async function safeTarget(cwd, raw, write, skillRoots = []) {
   return Boolean(await resolveSafeTarget(cwd, raw, write, skillRoots));
 }
 
+// 这里只判断直接命令的权限边界，不把项目脚本当作操作系统沙箱。
+export async function projectCommandNeedsApproval(cwd, argv) {
+  if (!Array.isArray(argv) || !argv.length || argv.some(arg => typeof arg !== 'string' || !arg || /[\x00-\x1f\x7f]/.test(arg))) return true;
+  const [command, ...args] = argv;
+  const executable = basename(command).replace(/\.exe$/i, '');
+  if (!['node', 'npm', 'pnpm', 'yarn', 'mvn', 'mvnw', 'gradle', 'gradlew', 'python', 'python3', 'pytest',
+    'go', 'cargo', 'ls', 'cat', 'head', 'tail', 'mkdir', 'cp', 'mv', 'rm', 'touch'].includes(executable)) return true;
+  if (args.some(arg => /^(?:-[ecpr]|--(?:eval|print|require|import)(?:=|$))/.test(arg) ||
+      /(?:^|[^a-z])(?:git|push|publish|deploy|install|add|upload|curl|wget|ssh|scp|sudo)(?:$|[^a-z])/i.test(arg) ||
+      /(?:https?:\/\/|file:\/\/|\$|`|[;&|<>])/.test(arg))) return true;
+  if (command.includes('/')) {
+    const actual = await realpath(resolve(cwd, command)).catch(() => undefined);
+    const runtime = isAbsolute(command) && actual && (actual === process.execPath ||
+      ['/usr/bin', '/usr/local/bin', '/bin'].some(root => isWithin(root, actual)));
+    if (!runtime && !await safeTarget(cwd, command, false)) return true;
+  }
+  // 系统运行时的绝对路径不是数据访问目标；其余显式路径均须落在项目内。
+  for (const arg of args) {
+    const value = arg.startsWith('-') && arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : arg;
+    if (value.startsWith('~') || value.startsWith('@')) return true;
+    if (!value.startsWith('-') || value.includes('/')) {
+      if (!await safeTarget(cwd, value, true)) return true;
+    }
+  }
+  return false;
+}
+
 export function validProjectFile(path) {
   return typeof path === 'string' && path.length > 0 && path.length < 220 &&
     !isAbsolute(path) && !/^[@~]/.test(path) && !path.includes('://') &&

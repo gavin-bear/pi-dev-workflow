@@ -214,8 +214,8 @@ export async function runAutopilot(task, io) {
         if (task.phase === 'blocked') { await pause('blocked', 'The engine rework limit has been reached'); break; }
         automation.steps++;
         const phase = task.phase;
-        // Risk can be raised by requirements or by actual changes, so consent is checked at every later phase.
-        if (task.risk && !automation.highRiskConfirmed && ['development', 'verification', 'review', 'learning'].includes(phase)) {
+        // 运行时已限定为项目内的文件操作不需要风险确认；风险仍决定验收门禁。
+        if (task.risk && !io.projectFilesWithoutApproval && !automation.highRiskConfirmed && ['development', 'verification', 'review', 'learning'].includes(phase)) {
           if (!await confirm('high-risk', { taskId: task.id, phase, requirements: task.outputs.requirements,
             planning: task.outputs.planning, riskEvidence: task.riskEvidence, proposal: automation.pendingHighRiskWrite })) {
             await pause('high-risk', 'High-risk work requires explicit operator confirmation');

@@ -278,8 +278,8 @@ index dce725e..cd45fdf 100644
 +              <WorkflowCard key={workflowPrompt.request.id} title={workflowPrompt.title} detail={workflowPrompt.detail}
 +                status={submittingWorkflow === workflowPrompt.request.id ? "提交中" : "等待确认"}>
 +                {workflowPrompt.buttons ? (
-+                  <div className="mt-3 flex flex-wrap justify-end gap-2">
-+                    {["确认", "拒绝"].map(value => <WorkflowButton key={value} disabled={submittingWorkflow === workflowPrompt.request.id}
++                  <div className="mt-3 flex flex-wrap justify-end gap-2" style={{ display: "flex", width: "100%", justifyContent: "flex-end" }}>
++                    {["拒绝", "确认"].map(value => <WorkflowButton key={value} disabled={submittingWorkflow === workflowPrompt.request.id}
 +                      onClick={() => submitWorkflow({ value })}>{value}</WorkflowButton>)}
 +                  </div>
 +                ) : workflowPrompt.yes && <p className="mt-2">请在聊天输入框回复「{workflowPrompt.yes}」或「{workflowPrompt.no}」。</p>}
@@ -429,7 +429,7 @@ index a047648..0ce1e0a 100644
 +      await prompt.getByRole("alert").waitFor();
 +      assert.equal(commands.slice(before).some(command => command.type === "prompt" || command.type === "extension_ui_response"), false);
 +      if (button) {
-+        assert.equal(await prompt.getByRole("button", { name: answer, exact: true }).evaluate(button => getComputedStyle(button.parentElement).justifyContent), "flex-end");
++        assert.equal(await prompt.getByRole("button", { name: "确认", exact: true }).evaluate(button => { const card = button.closest("section").getBoundingClientRect(); const rect = button.getBoundingClientRect(); return Math.abs(rect.right - card.right) < 20 && Math.abs(rect.bottom - card.bottom) < 20; }), true);
 +        await prompt.getByRole("button", { name: answer, exact: true }).click();
 +        const status = answer === "确认" ? "已批准" : "已拒绝";
 +        const saved = cards.filter({ hasText: status }).last();

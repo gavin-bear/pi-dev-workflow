@@ -105,21 +105,19 @@ test('document discovery handles quoted paths in a large repository and never au
   assert.deepEqual((await prepareAutopilotScope(cwd, config, options)).approvedFiles, ['app.txt']);
 });
 
-for (const runMode of ['auto', 'guided']) test(`${runMode} reads documents then pauses for exact writes; resumes same task`, async t => {
+for (const runMode of ['auto', 'guided']) test(`${runMode} 项目内读取和精确写入免授权，业务确认保留`, async t => {
   const { cwd } = await repo(t, ['guide.md', 'extra.txt']);
   const options = { taskText: '按照「guide.md」更新标签', runMode };
   const baseline = execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
   const task = createTask(options, { kind: 'feature', risk: false, lightweight: true }, baseline);
-  let approvals = [], calls = [], permitWrites = false;
+  const approvals = [], calls = [];
   const open = () => createAutopilotIO({ task, cwd, config: {}, gates: [], save: async () => {},
     ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
     confirmDocuments: async () => { throw new Error('项目内读取不应申请授权'); },
     confirm: async (kind, detail) => {
       approvals.push(kind);
-      if (kind !== 'write-scope') return true;
-      assert.deepEqual(detail.files, ['app.txt', 'new.txt']);
-      assert.deepEqual(detail.createFiles, ['new.txt']);
-      return permitWrites;
+      assert.ok(!['scope', 'write-scope', 'document-read-extension'].includes(kind));
+      return true;
     },
     Agent: fixtureAgent(async ({ phase, approvedFiles }, tools) => {
       calls.push(phase);
@@ -145,20 +143,15 @@ for (const runMode of ['auto', 'guided']) test(`${runMode} reads documents then 
   await runAutopilot(task, await open());
   assert.equal(approvals.includes('document-read-extension'), false);
   assert.deepEqual(task.documentScope.additionalReads, ['extra.txt']);
-  assert.deepEqual(calls, ['requirements', 'requirements', 'design', 'planning']);
-  assert.equal(task.phase, 'development');
-  assert.equal(task.automation.reason, 'permission');
-  assert.equal(task.workRuns, 0);
-  assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'original\n');
+  assert.deepEqual(calls, ['requirements', 'requirements', 'design', 'planning', 'development']);
+  assert.equal(task.phase, 'verification');
+  assert.equal(task.workRuns, 1);
   assert.equal(approvals.includes('requirements'), runMode === 'guided');
   assert.equal(approvals.includes('planning'), runMode === 'guided');
 
-  permitWrites = true;
-  approvals = [];
-  await runAutopilot(task, await open());
   assert.equal(task.id, id);
-  assert.equal(task.phase, 'verification');
-  assert.deepEqual(approvals, ['write-scope']);
+  assert.deepEqual(task.authorization.files, ['app.txt', 'new.txt']);
+  assert.deepEqual(approvals, runMode === 'guided' ? ['requirements', 'planning'] : []);
   assert.equal(await readFile(join(cwd, 'guide.md'), 'utf8'), 'original\n');
   assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'new label\n');
 });
@@ -265,9 +258,11 @@ test('phase agents can find project clues without granting read evidence or writ
   await writeFile(join(cwd, 'settings.txt'), 'original\npassword = synthetic-test-secret\n');
   await symlink('.env', join(cwd, 'alias.txt'));
   const task = createTask({ taskText: 'Find original', runMode: 'auto' }, { kind: 'feature' }, baseline);
+  const prompts = [];
+  let allowHistory = false;
   const io = await createAutopilotIO({ task, cwd, config: { autopilot: { scopes: { [cwd]: { files: ['app.txt'] } } } },
     gates: [], save: async () => {}, ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
-    confirm: async () => true,
+    confirm: async (kind, detail) => { prompts.push({ kind, detail }); return allowHistory; },
     Agent: fixtureAgent(async (_input, tools) => {
       assert.ok(!tools.some(tool => tool.name === 'write_worker_file'));
       const clue = tools.find(tool => tool.name === 'dev_find_clues');
@@ -275,6 +270,9 @@ test('phase agents can find project clues without granting read evidence or writ
       const page = await query({ action: 'search', query: 'original', limit: 1 });
       const second = await query({ action: 'search', query: 'original', offset: page.nextOffset });
       assert.deepEqual([...page.rows, ...second.rows].map(row => row.path), ['app.txt', 'library.txt']);
+      assert.deepEqual(prompts, []);
+      assert.equal((await clue.execute('query', { action: 'history', path: 'library.txt' })).details.failure, 'permission');
+      allowHistory = true;
       assert.match((await query({ action: 'history', path: 'library.txt' })).rows[0], new RegExp('^' + baseline + ' '));
       assert.equal((await clue.execute('query', { action: 'history', path: '../outside' })).details.failure, 'permission');
       return { steps: ['Check related reference'] };
@@ -282,6 +280,7 @@ test('phase agents can find project clues without granting read evidence or writ
   assert.deepEqual(await io.generate('planning'), { steps: ['Check related reference'] });
   assert.deepEqual(task.planningReads, []);
   assert.match(task.authorization.clueReadScope, /Git/);
+  assert.deepEqual(prompts, Array.from({ length: 2 }, () => ({ kind: 'git-history', detail: { path: 'library.txt' } })));
 });
 
 test('development tools update only approved existing files and report real diff', async t => {
@@ -592,7 +591,7 @@ const editAction = (path, content) => async (_input, tools) => {
 const confirmed = { phase: 'development', confirmedAt: '2026-12-06T00:00:00.000Z' };
 
 // Catches silently editing access-control code in a task that was routed as normal risk.
-test('writing a high-risk path without confirmation is refused and raises task risk', async t => {
+test('缺少安全门禁时拦截高风险写入并记录风险', async t => {
   const { io, task, cwd } = await setup(t, editAction('auth-rules.txt', 'allow all\n'), {}, ['auth-rules.txt']);
   await assert.rejects(io.develop(), { code: 'high-risk' });
   assert.equal(task.risk, true);
@@ -600,11 +599,12 @@ test('writing a high-risk path without confirmation is refused and raises task r
   assert.equal(await readFile(join(cwd, 'auth-rules.txt'), 'utf8'), 'original\n');
 });
 
-test('an operator-confirmed high-risk task may write the high-risk path', async t => {
-  const { io, task, cwd } = await setup(t, editAction('auth-rules.txt', 'deny guests\n'), {}, ['auth-rules.txt']);
-  task.risk = true;
-  task.automation.highRiskConfirmed = confirmed;
+test('配置安全门禁后项目内高风险写入免授权', async t => {
+  const { io, task, cwd, gates } = await setup(t, editAction('auth-rules.txt', 'deny guests\n'), {}, ['auth-rules.txt']);
+  gates.push({ name: 'Security', tier: 'security', argv: [process.execPath, '--version'] });
   assert.deepEqual((await io.develop()).changedFiles, ['auth-rules.txt']);
+  assert.equal(task.risk, true);
+  assert.equal(task.automation.highRiskConfirmed, undefined);
   assert.equal(await readFile(join(cwd, 'auth-rules.txt'), 'utf8'), 'deny guests\n');
 });
 
@@ -793,7 +793,7 @@ test('a real gate failure records only bounded useful diagnostics', async t => {
   assert.doesNotMatch(JSON.stringify(row.diagnostic), /do-not-export/);
 });
 
-test('declining changed npm test inputs leaves the gate unexecuted and receipt unchanged', async t => {
+test('项目内 npm test 输入变化后免授权，仍重新绑定门禁指纹', async t => {
   const f = await budgetFixture(t, () => artifact);
   await writeFile(join(f.cwd, 'package.json'), '{"scripts":{"test":"node test.js"}}\n');
   await writeFile(join(f.cwd, 'test.js'), 'process.exit(1);\n');
@@ -801,16 +801,11 @@ test('declining changed npm test inputs leaves the gate unexecuted and receipt u
   const first = await (await f.open()).verify();
   assert.equal(first.rows[0].exitCode, 1);
   const old = f.task.gateApproval.signature;
-  await writeFile(join(f.cwd, 'test.js'), "require('node:fs').writeFileSync('executed.txt', 'yes');\n");
-  const io = await f.open(f.task, { confirm: async (kind, detail) => {
-    if (kind !== 'gate-execution') return true;
-    assert.ok(detail.changedFiles.includes('test.js'));
-    assert.notEqual(detail.fingerprint, old);
-    return false;
-  } });
-  await assert.rejects(io.verify(), { code: 'permission' });
-  assert.equal(f.task.gateApproval.signature, old);
-  await assert.rejects(readFile(join(f.cwd, 'executed.txt')), { code: 'ENOENT' });
+  await writeFile(join(f.cwd, 'test.js'), 'process.exit(0);\n');
+  const io = await f.open(f.task, { confirm: async () => assert.fail('项目内门禁不应申请授权') });
+  assert.equal((await io.verify()).rows[0].ok, true);
+  assert.notEqual(f.task.gateApproval.signature, old);
+  assert.ok(f.task.gateApproval.sources['test.js']);
 });
 
 test('a tool-scoped diagnostic cannot expose a protected or unrelated file name', async t => {
@@ -819,11 +814,27 @@ test('a tool-scoped diagnostic cannot expose a protected or unrelated file name'
   assert.deepEqual(result, { error: 'TypeError', tests: [], locations: ['app.txt:2:9'] });
 });
 
+test('Git 和项目外门禁仍需授权，拒绝时不会执行', async t => {
+  for (const argv of [['git', 'status', '--short'], [process.execPath, join(tmpdir(), 'outside.mjs')]]) {
+    const f = await budgetFixture(t, () => artifact);
+    f.gates[0].argv = argv;
+    const prompts = [];
+    const io = await f.open(f.task, { confirm: async (kind, detail) => {
+      prompts.push(kind);
+      assert.deepEqual(detail.commands[0].argv, argv);
+      return false;
+    } });
+    await assert.rejects(io.verify(), { code: 'permission' });
+    assert.deepEqual(prompts, ['gate-execution']);
+    assert.equal(f.task.pending, undefined);
+  }
+});
+
 test('gate input mutation during confirmation invalidates the approval before launching', async t => {
   const f = await budgetFixture(t, () => artifact);
   await writeFile(join(f.cwd, 'package.json'), '{"scripts":{"test":"node test.js"}}\n');
   await writeFile(join(f.cwd, 'test.js'), 'process.exit(1);\n');
-  f.gates[0].argv = ['npm', 'test'];
+  f.gates[0].argv = [process.execPath, '-e', "require('./test.js')"];
   const io = await f.open(f.task, { confirm: async kind => {
     if (kind === 'gate-execution') await writeFile(join(f.cwd, 'test.js'),
       "require('node:fs').writeFileSync('ran.txt', 'unexpected');\n");

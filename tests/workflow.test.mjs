@@ -134,7 +134,7 @@ test('聊天启动和只读查询；工作区有未提交改动时确认后才�
   await h.configure({});
   assert.equal(await h.input('继续'), undefined);
   assert.equal(await h.input('dev 应该怎么使用这个单词？').then(result=>result.action),'handled');
-  assert.match(h.displayed.at(-1).message.content,/直接说「继续」/);
+  assert.match(h.displayed.at(-1).message.content,/\/dev-resume <8 位任务编号>/);
   assert.equal((await h.input('做到哪了')).action,'handled');
   assert.match(h.displayed.at(-1).message.content,/requirements/);
   let old;
@@ -166,10 +166,25 @@ test('聊天启动和只读查询；工作区有未提交改动时确认后才�
   });
   assert.equal(confirmations.length,2);
   assert.equal(await readFile(dirty,'utf8'),'旧任务现场');
+  const shortId = old.slice(0,8);
+  const displayedBefore = h.displayed.length;
+  const notifiedBefore = h.messages.length;
+  for (const text of ['继续', '请继续上次的任务！', `继续 ${shortId}`]) {
+    assert.equal(await h.input(text), undefined);
+  }
+  h.entries.length = 0;
+  assert.equal(await h.input('继续'), undefined);
+  assert.equal(h.displayed.length, displayedBefore);
+  assert.equal(h.messages.length, notifiedBefore);
   await h.run('dev-abandon');
-  await h.input(`继续 ${old.slice(0,8)}`);
-  assert.match(h.displayed.at(-1).message.content,/恢复历史任务前，工作区必须没有未提交改动/);
+  await h.run('dev-resume', old);
+  assert.match(h.displayed.at(-1).message.content, /这张卡片对应的任务目前不可直接恢复/);
+  await h.run('dev-resume', shortId);
+  assert.match(h.messages.at(-1).message,/恢复历史任务前，工作区必须没有未提交改动/);
   assert.equal(confirmations.length,3);
+  await unlink(dirty);
+  await h.run('dev-resume', shortId);
+  await withProjectState(stateRoot, h.cwd, store => assert.equal(store.task.id, old));
 });
 
 test('/dev-state reads an active approval snapshot without acquiring or removing its lock', async t => {
@@ -210,7 +225,8 @@ test('extension dry-run then Chain calls, task resume and guarded tool lifecycle
   assert.match(h.calls[1].context.messages[0].content, /上游建议/);
   assert.match(h.prompts[0], /dev-feature/);
   assert.match(h.prompts[0], /模拟独立建议/);
-  assert.equal((await h.tool('bash', { command: 'true' })).block, true);
+  h.ctx.ui.confirm = async () => false;
+  assert.equal((await h.tool('bash', { command: 'git status' })).block, true);
   assert.equal((await h.tool('write', { path: 'feature.txt' })), undefined);
   await h.settle();
   assert.equal(await h.tool('bash', { command: 'true' }), undefined);
@@ -453,7 +469,7 @@ test('manual review budget estimates every source and diff batch before loading 
   assert.match(h.messages.at(-1).message, /保守费用预算不足/);
 });
 
-test('manual main-agent writes to a high-risk path require confirmation and raise task risk', async t => {
+test('项目内高风险路径写入免授权，仍记录风险并要求安全门禁', async t => {
   const h = await harness(t);
   const gate = { name: 'Regression', argv: [process.execPath, '-e', 'process.exit(0)'] };
   await h.configure({ gates: { [h.cwd]: [gate] } });
@@ -462,9 +478,7 @@ test('manual main-agent writes to a high-risk path require confirmation and rais
   await h.run('dev-advance', '{"design":"改一处","rollback":"回滚提交"}');
   await h.run('dev-advance', '{"steps":["修改文件","运行验证"]}');
   await h.run('dev-run');
-  h.ctx.ui.confirm = async () => false;
-  assert.equal((await h.tool('write', { path: 'auth-rules.txt' })).block, true);
-  h.ctx.ui.confirm = async () => true;
+  h.ctx.ui.confirm = async () => assert.fail('项目内写入不应申请授权');
   assert.equal(await h.tool('write', { path: 'auth-rules.txt' }), undefined);
   await writeFile(join(h.cwd, 'auth-rules.txt'), 'deny guests\n');
   await h.run('dev-state');
@@ -533,41 +547,46 @@ test('document discovery persists a new Guided or Auto task without read approva
       const task = await manualState(h);
       assert.deepEqual(task.documentScope.documents, ['docs/bloom/guide.md']);
       assert.equal(task.phase, 'requirements');
-      assert.equal(task.authorization, undefined);
-      assert.equal(prompts.some(row => /只读文档/.test(row.title)), false);
+      assert.deepEqual(task.authorization.readFiles, ['docs/bloom/guide.md']);
+      assert.equal(prompts.length, 0);
       assert.equal(h.calls.length, 0);
     });
   }
 });
 
-test('automatic resume preserves task and phase on scope error, and reopens approval after config repair', async t => {
+test('范围配置修复后恢复同一任务，项目内文件不再申请授权', async t => {
   const h = await harness(t);
   await trackScopeOverflow(h);
   h.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'scope overflow');
   const options = parseArgs('--guided 调整组件标签');
   const baseline = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: h.cwd, encoding: 'utf8' }).trim();
+  const older = createTask(options, route(options, {}), baseline);
+  older.automation = { paused: true, reason: 'aborted' };
   const task = createTask(options, route(options, {}), baseline);
-  await manualState(h, store => store.save(task));
+  await manualState(h, async store => {
+    await store.save(older);
+    await store.save(task, { replacePaused: true });
+  });
+  await h.run('dev-state');
+  assert.match(h.messages.pop().message, /用 \/dev-resume 恢复/);
   const persisted = await manualState(h);
   const approvals = [];
   h.ctx.ui.confirm = async (title, detail) => { approvals.push({ title, detail }); return false; };
   await h.run('dev-resume');
   assert.deepEqual(await manualState(h), persisted);
   assert.equal(approvals.length, 0);
-  assert.match(h.displayed.at(-1).message.content, /文件授权受阻[\s\S]*保存配置后直接说「继续」/);
+  assert.match(h.displayed.at(-1).message.content, /文件授权受阻[\s\S]*保存配置后运行 \/dev-resume/);
   assert.ok(h.displayed.at(-1).message.content.includes(task.id));
   assert.ok(!h.displayed.at(-1).message.content.includes('/dev-advance'));
   assert.equal(h.messages.length, 0);
 
   await h.configure({ autopilot: { scopes: { [h.cwd]: { files: ['fixture-0.txt'], createFiles: ['new.txt'] } } } });
-  await h.run('dev-resume');
+  await h.run('dev-resume', task.id.slice(0,8));
   const resumed = await manualState(h);
   assert.equal(resumed.id, task.id);
   assert.equal(resumed.phase, task.phase);
-  assert.equal(resumed.authorization, undefined);
-  assert.equal(approvals.length, 1);
-  assert.match(approvals[0].title, /授权文件、模型与门禁范围/);
-  assert.deepEqual(JSON.parse(approvals[0].detail).files, ['fixture-0.txt', 'new.txt']);
+  assert.deepEqual(resumed.authorization.files, ['fixture-0.txt', 'new.txt']);
+  assert.equal(approvals.length, 0);
   assert.equal(h.calls.length, 0);
   assert.equal(h.displayed.filter(row=>row.message.customType==='pi-dev-workflow/scope-block').length, 1);
   assert.match(h.displayed.at(-1).message.content,/已暂停/);
@@ -580,7 +599,7 @@ test('默认 Auto，恢复时先展示保存的业务问题并记录具体回复
   h.ctx.ui.confirm = async title => { titles.push(title); return false; };
   await h.run('dev', '调整组件标签');
   assert.equal((await manualState(h)).options.runMode, 'auto');
-  assert.deepEqual(titles, ['授权文件、模型与门禁范围']);
+  assert.deepEqual(titles, []);
   const reason = '接口返回方式：A 保持旧字段（推荐）；B 改用新字段。';
   await manualState(h, async store => {
     Object.assign(store.task.automation, { decision: { phase: 'requirements', reason }, reason: 'model-pause' });
@@ -594,21 +613,26 @@ test('默认 Auto，恢复时先展示保存的业务问题并记录具体回复
   await h.run('dev-resume');
   assert.deepEqual(replies, []);
   assert.deepEqual((await manualState(h)).automation.decisionAnswers, [{ phase: 'requirements', reason, answer: 'A' }]);
-  assert.deepEqual(titles, ['授权文件、模型与门禁范围', '授权文件、模型与门禁范围']);
+  assert.deepEqual(titles, []);
 });
 
-test('managed Manual Bash requires separate risk approval and persists only the shell risk signal', async t => {
+test('项目内 Bash 免授权，Git 与边界不明命令仅确认一次并保留风险证据', async t => {
   const h = await harness(t);
   await beginManualDevelopment(h, { allowBashWithConfirmation: true });
   const input = { command: 'true # fixture-private-command' };
   const prompts = [];
   h.ctx.ui.confirm = async title => {
     prompts.push(title);
-    return title.includes('shell 工具调用');
+    return false;
   };
   assert.equal((await h.tool('bash', input))?.block, true);
-  assert.equal(prompts.length, 2);
+  assert.equal(prompts.length, 1);
   assert.equal((await manualState(h)).risk, false);
+  assert.equal(await h.tool('bash', { command: 'npm test' }), undefined);
+  assert.equal(prompts.length, 1);
+  assert.equal((await h.tool('bash', { command: 'git status' }))?.block, true);
+  assert.equal((await h.tool('bash', { command: 'cat ../outside.txt' }))?.block, true);
+  assert.equal((await h.tool('bash', { command: 'npm test\ngit status' }))?.block, true);
   h.ctx.ui.confirm = async () => true;
   assert.equal(await h.tool('bash', input), undefined);
   await h.settle();
@@ -634,19 +658,13 @@ test('managed Manual Bash blocks when the worker changed or risk cannot be saved
   assert.equal((await manualState(h)).risk, false);
 });
 
-test('managed Manual write through an in-project alias requires approval for the actual high-risk file', async t => {
+test('项目内别名写入免授权，但仍按真实路径记录风险', async t => {
   const h = await harness(t);
   await writeFile(join(h.cwd, 'auth-rules.txt'), 'fixture');
   await symlink('auth-rules.txt', join(h.cwd, 'config alias.txt'));
   await beginManualDevelopment(h);
   const input = { path: '@config\u00a0alias.txt' };
-  h.ctx.ui.confirm = async () => false;
-  assert.equal((await h.tool('edit', input))?.block, true);
-  assert.equal((await manualState(h)).risk, false);
-  h.ctx.ui.confirm = async (_title, message) => {
-    assert.match(message, /auth-rules\.txt/);
-    return true;
-  };
+  h.ctx.ui.confirm = async () => assert.fail('项目内别名写入不应申请授权');
   assert.equal(await h.tool('edit', input), undefined);
   const task = await manualState(h);
   assert.equal(task.risk, true);
@@ -663,26 +681,27 @@ test('managed Manual write checks the resolved parent for new files and blocks u
   h.ctx.ui.confirm = async () => { prompts++; return false; };
   assert.equal((await h.tool('write', { path: 'broken/sub/new.txt' }))?.block, true);
   assert.equal(prompts, 0);
-  assert.equal((await h.tool('write', { path: 'config/sub/new.txt' }))?.block, true);
-  assert.equal(prompts, 1);
-  assert.equal((await manualState(h)).risk, false);
+  assert.equal(await h.tool('write', { path: 'config/sub/new.txt' }), undefined);
+  assert.equal(prompts, 0);
+  assert.equal((await manualState(h)).risk, true);
 });
 
-test('managed Manual write blocks when the resolved target changes during confirmation', async t => {
+test('项目内别名重定向后重新核对目标，越界链接仍阻止写入', async t => {
   const h = await harness(t);
   await writeFile(join(h.cwd, 'auth-rules.txt'), 'fixture');
   await writeFile(join(h.cwd, 'security-rules.txt'), 'fixture');
   const alias = join(h.cwd, 'rules.txt');
   await symlink('auth-rules.txt', alias);
   await beginManualDevelopment(h);
-  h.ctx.ui.confirm = async () => {
-    await unlink(alias);
-    await symlink('security-rules.txt', alias);
-    return true;
-  };
-  assert.equal((await h.tool('write', { path: 'rules.txt' }))?.block, true);
-  h.ctx.ui.confirm = async () => false;
-  assert.equal((await h.tool('write', { path: 'rules.txt' }))?.block, true);
+  h.ctx.ui.confirm = async () => assert.fail('项目内别名写入不应申请授权');
+  assert.equal(await h.tool('write', { path: 'rules.txt' }), undefined);
+  await unlink(alias);
+  await symlink('security-rules.txt', alias);
+  assert.equal(await h.tool('write', { path: 'rules.txt' }), undefined);
+  assert.ok((await manualState(h)).riskEvidence.some(row => row.value === 'security-rules.txt'));
+  await unlink(alias);
+  await symlink(tmpdir(), alias);
+  assert.equal((await h.tool('write', { path: 'rules.txt/outside.txt' }))?.block, true);
 });
 
 test('manual verification scans changed content and demands the security gate', async t => {
@@ -703,16 +722,14 @@ test('manual verification scans changed content and demands the security gate', 
   assert.match(h.messages.at(-1).message, /高风险/);
 });
 
-test('managed Manual edit checks the resulting text before a risky change across fragment boundaries', async t => {
+test('项目内高风险编辑免授权，仍检查跨片段变更的最终文本', async t => {
   const h = await harness(t);
   const path = 'notes.txt';
   await writeFile(join(h.cwd, path), 'REVIEW TABLE accounts;\n');
   await beginManualDevelopment(h);
-  h.ctx.ui.confirm = async () => false;
+  h.ctx.ui.confirm = async () => assert.fail('项目内编辑不应申请授权');
   const action = { path, edits: [{ oldText: 'REVIEW', newText: 'DROP' }] };
-  assert.equal((await h.tool('edit', action))?.block, true);
   assert.equal(await readFile(join(h.cwd, path), 'utf8'), 'REVIEW TABLE accounts;\n');
-  h.ctx.ui.confirm = async () => true;
   assert.equal(await h.tool('edit', action), undefined);
   assert.ok((await manualState(h)).riskEvidence.some(row => row.value === 'schema-change'));
 });

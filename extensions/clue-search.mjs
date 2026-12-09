@@ -25,7 +25,7 @@ export const clueTool = {
   }
 };
 
-export function createClueTool(cwd, scope) {
+export function createClueTool(cwd, scope, confirmHistory) {
   return { ...clueTool, async execute(_id, args, signal) {
     const { action, path, query = '', offset = 0, limit = 25 } = args ?? {};
     if (!actions.includes(action) || typeof query !== 'string' || query.length > 160 || /[\x00-\x1f\x7f]/.test(query) ||
@@ -58,6 +58,9 @@ export function createClueTool(cwd, scope) {
         return result('请在 Git 项目根目录查询。', 'permission');
       }
       if (action === 'history') {
+        if (!await confirmHistory?.(prefix)) return result('Git 历史查询未获授权。', 'permission');
+        signal?.throwIfAborted();
+        if (await check(prefix) !== 'file') return result('授权后查询目标已变化。', 'permission');
         const rows = (await git('log', '--format=%H %aI', '--no-notes', '--no-show-signature',
           `--skip=${offset}`, `--max-count=${limit + 1}`, '--', prefix)).trim().split('\n').filter(Boolean);
         if (!rows.every(row => /^[a-f0-9]{40,64} [0-9T:+Z-]+$/.test(row))) throw new Error('Unexpected Git output');

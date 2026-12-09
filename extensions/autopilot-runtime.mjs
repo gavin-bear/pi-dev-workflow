@@ -371,7 +371,8 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     Object.assign(record, { result: result.ok ? 'complete' : result.failure ?? 'failed', requestCount: result.requests ?? null, tokenUsage: result.usage ?? null, status: result.ok ? 'complete' : 'failed', failure: result.failure, settled,
       requests: result.requests, toolCalls, usage: result.usage, ended: new Date().toISOString() });
     const count = value => Number.isFinite(value) ? value : '未采集';
-    progress({phase:record.phase, operation:record.callId, detail: `${record.role} · ${record.model} · ${result.ok ? '完成' : result.failure === 'aborted' ? '已取消' : `失败（${result.failure ?? '原因未知'}）`} · ${Date.parse(record.ended) - Date.parse(record.started)} ms · 请求 ${count(result.requests)} · Token 输入 ${count(result.usage?.input)} / 输出 ${count(result.usage?.output)}${settled ? '' : ' · 停止未确认'}`});
+    const outcome = result.ok ? '完成' : ({ aborted: '已取消', timeout: '已超时' })[result.failure] ?? `失败（${result.failure ?? '原因未知'}）`;
+    progress({phase:record.phase, operation:record.callId, detail: `${record.role} · ${record.model} · ${outcome} · ${Date.parse(record.ended) - Date.parse(record.started)} ms · 请求 ${count(result.requests)} · Token 输入 ${count(result.usage?.input)} / 输出 ${count(result.usage?.output)}${settled ? '' : ' · 停止未确认'}`});
     task.budget.inputTokens += result.usage?.input ?? 0;
     task.budget.outputTokens += result.usage?.output ?? 0;
     task.budget.toolCalls += toolCalls;
@@ -471,6 +472,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
           ...(knowledge.length ? { knowledge } : {}),
           experience: expressions.map(({ id, text }) => ({ id, text })), ...input }
       }).finally(()=>browser?.close());
+      if (phase === 'planning' && result.cancellation?.reason === 'timeout') result.failure = 'timeout';
       await accountEnd(record, result);
       recordSkillUse(skills, phase, role, result);
       if (result.transmitted && knowledgeRecords.length) task.knowledgeUse.push(...knowledgeRecords.map(row=>({...row,status:'injected'})));
@@ -493,6 +495,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       if (!write && ['rate-limit', 'provider-error'].includes(result.failure) && attempt === 0 && config.agentFailover && !task.options.model) continue;
       if (result.failure === 'budget') throw error('budget', record.billingBlock ?? '剩余执行预算不足，未发送下一次请求');
       if (result.failure === 'no-progress') throw error('no-progress', '连续三次读取同一未变化的文件区间，已暂停；请核对阶段输入或文件范围。');
+      if (result.failure === 'timeout') throw error('timeout', `计划阶段单次 Agent 调用达到 ${timeoutMs / 1_000} 秒上限，未执行后续步骤。可说「继续」重试。`);
       throw error(result.failure ?? 'model-unavailable', write ? '开发 Agent 未完成，保留当前变更并等待恢复确认' : '阶段模型调用失败或证据不完整');
     }
     throw error('model-unavailable', '批准范围内没有可用的故障转移模型');

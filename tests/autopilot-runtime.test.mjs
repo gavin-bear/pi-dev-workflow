@@ -218,6 +218,26 @@ test('planning converts only single-field step objects into contract strings', a
   }
 });
 
+test('planning pauses with a timeout reason at 120 seconds without advancing', async t => {
+  let elapsed = 119_999;
+  const { io, task } = await setup(t, () => {
+    t.mock.timers.tick(elapsed);
+    return { steps: ['Update label'] };
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  assert.deepEqual(await io.generate('planning'), { steps: ['Update label'] });
+  advance(task, { scope: 'Label only', criteria: ['Label changes correctly'] });
+  advance(task, { design: 'Update the label in place', rollback: 'Restore the original label' });
+  elapsed = 120_000;
+  await runAutopilot(task, io);
+  assert.equal(task.phase, 'planning');
+  assert.equal(task.automation.paused, true);
+  assert.equal(task.automation.reason, 'timeout');
+  assert.match(task.automation.detail, /120 秒.*继续/);
+  assert.equal(task.outputs.planning, undefined);
+  assert.equal(task.modelCalls.at(-1).failure, 'timeout');
+});
+
 test('model callbacks report request input and structured output without changing progress', async t => {
   const { cwd, baseline } = await repo(t);
   const task = createTask({ taskText: 'Inspect app label', runMode: 'auto' }, { kind: 'feature' }, baseline);

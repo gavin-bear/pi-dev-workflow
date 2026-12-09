@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createTask } from '../extensions/engine.mjs';
+import { advance, createTask } from '../extensions/engine.mjs';
 import { createAutopilotIO, prepareAutopilotScope, resolveAutopilotScope } from '../extensions/autopilot-runtime.mjs';
 import { runAutopilot } from '../extensions/orchestrator.mjs';
 
@@ -169,7 +169,7 @@ test('document mode denies out-of-scope reads and refuses to write to read-only 
     ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
     confirmDocuments: async () => true, confirm: async () => true,
     Agent: fixtureAgent(async ({ phase }, tools) => {
-      if (phase === 'planning') return { steps: ['Update label'], writeFiles: ['app.txt'], createFiles: [] };
+      if (phase === 'planning') return { steps: [{ step: 'Update label' }], writeFiles: ['app.txt'], createFiles: [] };
       if (phase === 'requirements') await tools[0].execute('read', { path: 'app.txt' });
       if (phase === 'development') {
         await tools[0].execute('read', { path: 'guide.md' });
@@ -199,6 +199,21 @@ test('document planning rejects a write proposal larger than 80 paths', async t 
   assert.deepEqual(await io.generate('planning'), { steps: ['Update label'] });
   count = 81;
   await assert.rejects(io.generate('planning'), /最多 80 项/);
+});
+
+test('planning converts only single-field step objects into contract strings', async t => {
+  let steps = [{ step: 'Check the existing implementation' }, 'Run targeted tests'];
+  const { io, task } = await setup(t, ({ phase }) => phase === 'planning' ? { steps } : {});
+  const plan = await io.generate('planning');
+  assert.deepEqual(plan, { steps: ['Check the existing implementation', 'Run targeted tests'] });
+  task.phase = 'planning';
+  assert.doesNotThrow(() => advance(structuredClone(task), plan));
+  for (const invalid of [[{ step: 'Change label', extra: 'discarded if converted' }], [{ check: 'Missing step' }]]) {
+    steps = invalid;
+    const result = await io.generate('planning');
+    assert.deepEqual(result.steps, invalid);
+    assert.throws(() => advance(structuredClone(task), result), /阶段产物的字段、格式或脱敏条件不符合要求/);
+  }
 });
 
 test('phase generator returns actual structured response and records native model usage', async t => {

@@ -481,8 +481,14 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       }
       await save();
       if (result.ok) {
-        try { return JSON.parse(result.text.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')); }
+        let artifact;
+        try { artifact = JSON.parse(result.text.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')); }
         catch { throw Object.assign(error('invalid-evidence', '模型未返回可验证的阶段 JSON'), { artifactHash: digest(result.text) }); }
+        if (phase === 'planning' && Array.isArray(artifact?.steps)) {
+          artifact.steps = artifact.steps.map(step => step && typeof step === 'object' && !Array.isArray(step) &&
+            Object.keys(step).length === 1 && typeof step.step === 'string' ? step.step : step);
+        }
+        return artifact;
       }
       if (!write && ['rate-limit', 'provider-error'].includes(result.failure) && attempt === 0 && config.agentFailover && !task.options.model) continue;
       if (result.failure === 'budget') throw error('budget', record.billingBlock ?? '剩余执行预算不足，未发送下一次请求');

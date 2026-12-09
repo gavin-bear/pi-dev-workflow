@@ -127,7 +127,7 @@ for (const runMode of ['auto', 'guided']) test(`${runMode} reads documents then 
       if (phase === 'requirements') {
         assert.notEqual((await read('guide.md')).isError, true);
         assert.ok(!approvedFiles.includes('app.txt'));
-        assert.equal(tools.length, 1);
+        assert.deepEqual(tools.map(tool => tool.name), ['read_review_file', 'dev_find_clues']);
         if (!approvedFiles.includes('extra.txt')) return { requestReadFiles: ['extra.txt'] };
         assert.notEqual((await read('extra.txt')).isError, true);
         return { scope: 'Label only', criteria: ['Label matches'] };
@@ -258,6 +258,30 @@ test('phase generator returns actual structured response and records native mode
   assert.deepEqual(result.criteria, ['Label changes correctly']);
   assert.equal(task.modelCalls[0].model, 'fixture/local');
   assert.equal(task.budget.inputTokens, 10);
+});
+
+test('phase agents can find project clues without granting read evidence or write access', async t => {
+  const { cwd, baseline } = await repo(t, ['library.txt', '.env', 'settings.txt']);
+  await writeFile(join(cwd, 'settings.txt'), 'original\npassword = synthetic-test-secret\n');
+  await symlink('.env', join(cwd, 'alias.txt'));
+  const task = createTask({ taskText: 'Find original', runMode: 'auto' }, { kind: 'feature' }, baseline);
+  const io = await createAutopilotIO({ task, cwd, config: { autopilot: { scopes: { [cwd]: { files: ['app.txt'] } } } },
+    gates: [], save: async () => {}, ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
+    confirm: async () => true,
+    Agent: fixtureAgent(async (_input, tools) => {
+      assert.ok(!tools.some(tool => tool.name === 'write_worker_file'));
+      const clue = tools.find(tool => tool.name === 'dev_find_clues');
+      const query = async args => JSON.parse((await clue.execute('query', args)).content[0].text);
+      const page = await query({ action: 'search', query: 'original', limit: 1 });
+      const second = await query({ action: 'search', query: 'original', offset: page.nextOffset });
+      assert.deepEqual([...page.rows, ...second.rows].map(row => row.path), ['app.txt', 'library.txt']);
+      assert.match((await query({ action: 'history', path: 'library.txt' })).rows[0], new RegExp('^' + baseline + ' '));
+      assert.equal((await clue.execute('query', { action: 'history', path: '../outside' })).details.failure, 'permission');
+      return { steps: ['Check related reference'] };
+    }) });
+  assert.deepEqual(await io.generate('planning'), { steps: ['Check related reference'] });
+  assert.deepEqual(task.planningReads, []);
+  assert.match(task.authorization.clueReadScope, /Git/);
 });
 
 test('development tools update only approved existing files and report real diff', async t => {

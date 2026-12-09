@@ -79,7 +79,7 @@ async function harness(t) {
     await rm(temp, { recursive: true, force: true });
   });
   const hostCommands = [];
-  const commands = new Map(), hooks = new Map(), entries = [], prompts = [], calls = [], messages = [], displayed = [];
+  const commands = new Map(), hooks = new Map(), tools = new Map(), entries = [], prompts = [], calls = [], messages = [], displayed = [];
   let current = main;
   const ctx = {
     cwd, isProjectTrusted: () => true, hasUI: true, isIdle: () => true, hasPendingMessages: () => false,
@@ -111,6 +111,7 @@ async function harness(t) {
   factory({
     getCommands: () => hostCommands,
     registerCommand: (name, command) => commands.set(name, command.handler),
+    registerTool: tool => tools.set(tool.name, tool),
     on: (event, handler) => hooks.set(event, handler),
     setModel: async model => { current = model; return true; },
     sendUserMessage: async prompt => { prompts.push(prompt); },
@@ -123,6 +124,7 @@ async function harness(t) {
     run: (command, args = '') => commands.get(command)(args, ctx),
     input: text => hooks.get('input')({text,source:'interactive'},ctx),
     tool: (toolName, input) => hooks.get('tool_call')({ toolName, input }, ctx),
+    clues: args => tools.get('dev_find_clues').execute('clues', args, undefined, undefined, ctx),
     settle: () => hooks.get('agent_settled')({}, ctx)
   };
 }
@@ -254,6 +256,11 @@ test('Ponytail audit needs explicit scope and approval and uses read-only projec
   await h.run('dev-ponytail', 'audit src');
   assert.match(h.prompts[0], /Audit the whole repo/);
   assert.equal(await h.tool('read', { path: 'src/valid.txt' }), undefined);
+  assert.equal(await h.tool('dev_find_clues', { action: 'search', query: 'fixture' }), undefined);
+  h.ctx.ui.confirm = async () => assert.fail('只读查找不应再确认');
+  const result = await h.clues({ action: 'search', query: 'fixture' });
+  assert.deepEqual(JSON.parse(result.content[0].text).rows, [{ path: 'src/valid.txt', line: 1, text: 'fixture' }]);
+  assert.equal((await h.clues({ action: 'list', path: '.' })).isError, true);
   assert.equal((await h.tool('read', { path: 'outside.txt' }))?.block, true);
   assert.equal((await h.tool('read', { path: 'src/alias' }))?.block, true);
   assert.equal((await h.tool('write', { path: 'src/valid.txt' }))?.block, true);

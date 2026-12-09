@@ -62,7 +62,7 @@ index db9a304..40d9d43 100644
                  onClick={onAbort}
                   title={t("chat.stopAgent")}
 diff --git a/components/ChatWindow.tsx b/components/ChatWindow.tsx
-index dce725e..16df59a 100644
+index dce725e..cd45fdf 100644
 --- a/components/ChatWindow.tsx
 +++ b/components/ChatWindow.tsx
 @@ -22,7 +22,6 @@ import { splitNoticeLinks, splitNoticeText } from "@/lib/notice-text";
@@ -172,13 +172,24 @@ index dce725e..16df59a 100644
            <ExtensionDialog key={extensionDialog.id} request={extensionDialog} waitingCount={waitingExtensionDialogCount} onRespond={respondToExtensionUi} />
          )}
          {extensionCustomUi && (
-@@ -1143,6 +1171,35 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+@@ -1143,6 +1171,46 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                  const msg = options.messageOverride ?? messages[idx];
                  if (msg.role === "custom" && msg.customType === SIDE_BOUNDARY_MESSAGE_TYPE) return <SideChatDivider key="side-chat-divider" />;
                  if (isHiddenCustomMessage(msg)) return null;
 +                const workflow = workflowRecord(msg);
 +                if (workflow) {
 +                  const key = `workflow-${messageKeys[idx]}`;
++                  if (workflow.kind === "model") {
++                    return <WorkflowCard key={key} title={workflow.title} detail={workflow.detail}>
++                      <details className="mt-2 text-text-muted">
++                        <summary className="cursor-pointer">模型输入与输出</summary>
++                        <div className="mt-2 space-y-2 text-text">
++                          <div><strong>输入</strong><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{workflow.input ?? "未采集"}</pre></div>
++                          <div><strong>输出</strong><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{workflow.output ?? "未采集"}</pre></div>
++                        </div>
++                      </details>
++                    </WorkflowCard>;
++                  }
 +                  if (workflow.kind === "progress") {
 +                    const sameGroup = (row: WorkflowRecord | undefined): row is WorkflowRecord =>
 +                      row?.kind === "progress" && row.runId === workflow.runId && row.group === workflow.group;
@@ -208,7 +219,7 @@ index dce725e..16df59a 100644
                  // pi's notices.* (#1265): read from the stored message, not a turn view's copy.
                  const notices = options.withNotices === false ? [] : getTranscriptNotices(messages[idx]);
                  const isVisible = hasTurnRef(msg, turnAnchors[idx]);
-@@ -1263,6 +1320,10 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+@@ -1263,6 +1331,10 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                    if (processMessage.role === "custom") {
                      // Not counted either: a turn whose only extra is a hidden message has no process details.
                      if (isHiddenCustomMessage(processMessage)) continue;
@@ -219,7 +230,7 @@ index dce725e..16df59a 100644
                      revealProcess ||= Boolean(pendingSearchScroll && pendingSearchScroll.entryId === entryIds[processIdx]);
                      processMessageCount += 1;
                      processViews.push(renderMessage(processIdx, { attachRef: false, keyPrefix: "process" }));
-@@ -1294,7 +1355,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+@@ -1294,7 +1366,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                  // Only notice lines, from steps that show nothing else: no fold for them.
                  if (processMessageCount === 0) rendered.push(...processViews);
                  else if (processViews.length > 0) {
@@ -227,7 +238,7 @@ index dce725e..16df59a 100644
                    // The steps inside the fold: the final message's own notices and usage go under its answer.
                    const foldedMessages = messages.slice(userIdx + 1, finalAnswerMessage ? finalAssistantIdx : finalAssistantIdx + 1);
                    rendered.push(
-@@ -1302,12 +1362,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+@@ -1302,12 +1373,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                        key={`process-group-${messageKeys[groupStartIdx]}`}
                        ref={processRefIdx === undefined ? undefined : (el) => { messageRefs.current[processRefIdx] = el; }}
                      >
@@ -241,7 +252,7 @@ index dce725e..16df59a 100644
                          {processViews}
                        </ProcessDetailsGroup>
                      </div>,
-@@ -1387,20 +1442,30 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
+@@ -1387,20 +1453,30 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
              {pendingBash?.liveOutput && !pendingBash.result && (
                // Its last lines while it runs, at most as many rows once wrapped, as pi's
                // TUI previews a command: the box keeps the bottom rows, a long line's end.
@@ -267,7 +278,7 @@ index dce725e..16df59a 100644
 +              <WorkflowCard key={workflowPrompt.request.id} title={workflowPrompt.title} detail={workflowPrompt.detail}
 +                status={submittingWorkflow === workflowPrompt.request.id ? "提交中" : "等待确认"}>
 +                {workflowPrompt.buttons ? (
-+                  <div className="mt-3 flex flex-wrap gap-2">
++                  <div className="mt-3 flex flex-wrap justify-end gap-2">
 +                    {["确认", "拒绝"].map(value => <WorkflowButton key={value} disabled={submittingWorkflow === workflowPrompt.request.id}
 +                      onClick={() => submitWorkflow({ value })}>{value}</WorkflowButton>)}
 +                  </div>
@@ -278,7 +289,7 @@ index dce725e..16df59a 100644
              <div ref={promptAnchorSpacerRef} aria-hidden="true" />
              </div>
            </div>
-@@ -1527,10 +1592,20 @@ const StreamingReply = memo(function StreamingReply({ store, onCommit, toolResul
+@@ -1527,10 +1603,20 @@ const StreamingReply = memo(function StreamingReply({ store, onCommit, toolResul
    onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
    onOpenSubagent?: (sessionId: string, label: string) => void;
  }) {
@@ -353,10 +364,10 @@ index 0000000..b90804e
 +  );
 +}
 diff --git a/e2e/extension-dialog.mjs b/e2e/extension-dialog.mjs
-index a047648..59bd4aa 100644
+index a047648..0ce1e0a 100644
 --- a/e2e/extension-dialog.mjs
 +++ b/e2e/extension-dialog.mjs
-@@ -2,10 +2,27 @@ import assert from "node:assert/strict";
+@@ -2,10 +2,28 @@ import assert from "node:assert/strict";
  import { join } from "node:path";
 
  export const extensionSource = `export default function (pi) {
@@ -370,6 +381,7 @@ index a047648..59bd4aa 100644
 +        const post = (kind, title, detail, extra) => pi.sendMessage({customType:"pi-dev-workflow/conversation-v1",display:true,content:detail,
 +          details:{kind,title,detail,...extra}}, {triggerTurn:false});
 +        post("progress", "验证", "模型请求开始", {runId:mode,group:1,operation:"model"});
++        post("model", "验证 · 模型请求 1", "模型请求已返回", {input:"测试输入",output:"测试输出"});
 +        result = await ctx.ui.select("[pi-dev-workflow:card-confirm] 12ab0000-0000-0000-0000-000000000000\\n" + title + "\\n\\nnpm test", ["确认", "拒绝"]);
 +        post("approval", title, "npm test", {status:result === "确认" ? "已批准" : result === "拒绝" ? "已拒绝" : "已取消"});
 +        if (result === "确认") {
@@ -385,7 +397,7 @@ index a047648..59bd4aa 100644
          await ctx.ui.select("E2E timeout", ["Wait"], { timeout: 4000 });
          result = await ctx.ui.input("E2E after timeout");
        } else if (mode === "select") {
-@@ -100,6 +117,63 @@ export async function checkExtensionDialogs(page, artifacts, width) {
+@@ -100,6 +118,70 @@ export async function checkExtensionDialogs(page, artifacts, width) {
    };
 
    try {
@@ -403,6 +415,12 @@ index a047648..59bd4aa 100644
 +      if (button) {
 +        await prompt.getByText("npm test", { exact: true }).waitFor();
 +        await page.getByText("模型请求开始", { exact: true }).last().waitFor();
++        const modelCard = page.getByRole("region", {name:"验证 · 模型请求 1"}).last();
++        const modelDetails = modelCard.locator("details");
++        assert.equal(await modelDetails.evaluate(element => element.open), false);
++        await modelDetails.locator("summary").click();
++        await modelCard.getByText("测试输入", {exact:true}).waitFor();
++        await modelCard.getByText("测试输出", {exact:true}).waitFor();
 +      }
 +      assert.equal(await page.getByRole("dialog").filter({ hasText: title }).count(), 0);
 +      const before = commands.length;
@@ -411,6 +429,7 @@ index a047648..59bd4aa 100644
 +      await prompt.getByRole("alert").waitFor();
 +      assert.equal(commands.slice(before).some(command => command.type === "prompt" || command.type === "extension_ui_response"), false);
 +      if (button) {
++        assert.equal(await prompt.getByRole("button", { name: answer, exact: true }).evaluate(button => getComputedStyle(button.parentElement).justifyContent), "flex-end");
 +        await prompt.getByRole("button", { name: answer, exact: true }).click();
 +        const status = answer === "确认" ? "已批准" : "已拒绝";
 +        const saved = cards.filter({ hasText: status }).last();
@@ -507,10 +526,10 @@ index ebb4d84..f81d299 100644
        const token = Symbol(provider.name);
 diff --git a/lib/workflow-chat-reply.test.mjs b/lib/workflow-chat-reply.test.mjs
 new file mode 100644
-index 0000000..f701e53
+index 0000000..5fd93f9
 --- /dev/null
 +++ b/lib/workflow-chat-reply.test.mjs
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,53 @@
 +import assert from "node:assert/strict";
 +import test from "node:test";
 +import { workflowChatPrompt, workflowChatReply, workflowRecord, workflowResume } from "./workflow-chat-reply.ts";
@@ -550,6 +569,13 @@ index 0000000..f701e53
 +  assert.equal(workflowChatPrompt({ ...request, title: "普通选择" }), undefined);
 +});
 +
++test("模型记录只接受完整的输入输出字段", () => {
++  const message = {role:"custom",display:true,customType:"pi-dev-workflow/conversation-v1",
++    details:{kind:"model",title:"请求 1",detail:"已完成",input:"输入",output:"输出"}};
++  assert.equal(workflowRecord(message).output, "输出");
++  assert.equal(workflowRecord({...message,details:{...message.details,output:undefined}}), undefined);
++});
++
 +test("只有可恢复的工作流结果能生成精确任务命令", () => {
 +  const details = { kind: "result", title: "已暂停", detail: "已保存现场", canResume: true, taskId };
 +  const row = workflowRecord({ role: "custom", display: true, customType: "pi-dev-workflow/conversation-v1", details });
@@ -559,19 +585,21 @@ index 0000000..f701e53
 +});
 diff --git a/lib/workflow-chat-reply.ts b/lib/workflow-chat-reply.ts
 new file mode 100644
-index 0000000..f474470
+index 0000000..665ca65
 --- /dev/null
 +++ b/lib/workflow-chat-reply.ts
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,67 @@
 +import type { AgentMessage, ExtensionUiRequest } from "./types";
 +
 +const cardConfirm = /^\[pi-dev-workflow:card-confirm\] ([a-f0-9-]{36})\n([^\n]+)\n\n([\s\S]*)$/u;
 +const cardDecision = /^\[pi-dev-workflow:card-decision\] ([a-f0-9-]{36})\n([\s\S]+)$/u;
 +
 +export type WorkflowRecord = {
-+  kind: "progress" | "approval" | "decision" | "result";
++  kind: "progress" | "approval" | "decision" | "result" | "model";
 +  title: string;
 +  detail: string;
++  input?: string;
++  output?: string;
 +  status?: string;
 +  runId?: string;
 +  group?: number;
@@ -584,7 +612,8 @@ index 0000000..f474470
 +  if (message?.role !== "custom" || !message.display || message.customType !== "pi-dev-workflow/conversation-v1") return;
 +  const row = message.details as Partial<WorkflowRecord> | undefined;
 +  if (row && typeof row.title === "string" && typeof row.detail === "string" &&
-+    (row.kind === "progress" || row.kind === "approval" || row.kind === "decision" || row.kind === "result")) return row as WorkflowRecord;
++    (row.kind === "progress" || row.kind === "approval" || row.kind === "decision" || row.kind === "result" ||
++      row.kind === "model" && typeof row.input === "string" && typeof row.output === "string")) return row as WorkflowRecord;
 +}
 +
 +export function workflowResume(row: WorkflowRecord) {

@@ -203,7 +203,7 @@ export async function prepareAutopilotScope(cwd, config, options, approvedDocume
   return { documents: [...documents].sort(), files: [], createFiles: [], approvedFiles: [] };
 }
 
-export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadAgent, ctx, save: persist, confirm, confirmDocuments, status = () => {}, progress = () => {}, signal, onUnconfirmed = () => {},
+export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadAgent, ctx, save: persist, confirm, status = () => {}, progress = () => {}, modelRecord = () => {}, signal, onUnconfirmed = () => {},
   worktreeRoot, capabilities, refreshKnowledge, refreshExperience, phaseStarted, phaseCompleted, loadSkills = async () => [], learn }) {
   // 并行 Worker 共用状态文件；前一笔预留持久化后才允许发送对应请求。
   let saving = Promise.resolve();
@@ -228,10 +228,11 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
   };
   const modelProgress = (phase, role, model) => {
     const pending = new Map();
-    return ({state,request,stopReason,text}) => {
+    return ({state,request,stopReason,text,input,output}) => {
       const started = state === 'started';
-      if (started) pending.set(request, {id:randomUUID(), time:Date.now()});
+      if (started) pending.set(request, {id:randomUUID(), time:Date.now(), input});
       const entry = pending.get(request);
+      if (!started) modelRecord({phase,role,model:modelKey(model),request,stopReason,input:entry?.input,output});
       if (!started) pending.delete(request);
       const heading = `${role} · 模型 ${modelKey(model)} · 请求 ${request}`;
       const reason = ({stop:'完成',toolUse:'申请调用工具',length:'达到输出长度',aborted:'已取消',error:'失败',timeout:'单次请求超时'})[stopReason] ?? '无完整返回';
@@ -253,7 +254,6 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
   };
   let { documents, files, createFiles, approvedFiles } = await prepareAutopilotScope(cwd, config, task.options, task.documentScope?.documents);
   if (documents && !task.documentScope) {
-    if (await confirmDocuments?.(documents) !== true) throw new AutopilotScopeError('只读文档授权未获确认，未启动 Agent。', { retryWithoutConfig: true });
     signal?.throwIfAborted();
     task.documentScope = { documents };
     await save();
@@ -450,7 +450,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       for (const item of expressions) {
         (task.experienceUse ??= []).push({id:item.id,contentHash:digest(item.text),status:'loaded',phase,callId:record.callId,time:new Date().toISOString()});
       }
-      const timeoutMs = 75000;
+      const timeoutMs = phase === 'planning' ? 120_000 : 75_000;
       activeCalls.add(record.callId);
       const result = await runChild(await agentClass(), ctx, {
         model, thinking: thinking(model, role), tools:browser?[...tools,browser.tool]:tools, signal, maxOutput: 2048, maxText: 12000,
@@ -531,9 +531,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
         throw error('permission', '补充只读清单须是未授权且安全的现有文件');
       }
     }
-    if (!paths.length || await confirm('document-read-extension', { readFiles: paths, writeFiles: [] }) !== true) {
-      throw error('permission', '补充只读范围未获授权');
-    }
+    if (!paths.length) return;
     signal?.throwIfAborted();
     additionalReads.push(...paths);
     task.documentScope.additionalReads = additionalReads;

@@ -113,7 +113,7 @@ for (const runMode of ['auto', 'guided']) test(`${runMode} reads documents then 
   let approvals = [], calls = [], permitWrites = false;
   const open = () => createAutopilotIO({ task, cwd, config: {}, gates: [], save: async () => {},
     ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
-    confirmDocuments: async files => { approvals.push('docs'); assert.deepEqual(files, ['guide.md']); return true; },
+    confirmDocuments: async () => { throw new Error('项目内读取不应申请授权'); },
     confirm: async (kind, detail) => {
       approvals.push(kind);
       if (kind !== 'write-scope') return true;
@@ -143,6 +143,8 @@ for (const runMode of ['auto', 'guided']) test(`${runMode} reads documents then 
   });
   const id = task.id;
   await runAutopilot(task, await open());
+  assert.equal(approvals.includes('document-read-extension'), false);
+  assert.deepEqual(task.documentScope.additionalReads, ['extra.txt']);
   assert.deepEqual(calls, ['requirements', 'requirements', 'design', 'planning']);
   assert.equal(task.phase, 'development');
   assert.equal(task.automation.reason, 'permission');
@@ -214,6 +216,20 @@ test('planning converts only single-field step objects into contract strings', a
     assert.deepEqual(result.steps, invalid);
     assert.throws(() => advance(structuredClone(task), result), /阶段产物的字段、格式或脱敏条件不符合要求/);
   }
+});
+
+test('model callbacks report request input and structured output without changing progress', async t => {
+  const { cwd, baseline } = await repo(t);
+  const task = createTask({ taskText: 'Inspect app label', runMode: 'auto' }, { kind: 'feature' }, baseline);
+  const rows = [];
+  const io = await createAutopilotIO({ task, cwd, config: {}, gates: [], save: async () => {},
+    ctx: { model, modelRegistry: { getAvailable: () => [model], streamSimple: () => ({}) } },
+    confirm: async () => true, modelRecord: row => rows.push(row),
+    Agent: fixtureAgent(() => ({ scope: 'Label', criteria: ['Changed'] })) });
+  await io.generate('requirements');
+  assert.equal(rows.length, 1);
+  assert.equal(typeof rows[0].input, 'string');
+  assert.match(rows[0].output, /Label/);
 });
 
 test('phase generator returns actual structured response and records native model usage', async t => {

@@ -854,11 +854,6 @@ ${JSON.stringify({
     ].join('\n\n') }, { triggerTurn: false });
   }
 
-  function confirmDocumentReads(ctx, readFiles) {
-    return confirm(ctx, '只读文档授权', JSON.stringify({ readFiles, writeFiles: [], createFiles: [],
-      boundary: '只批准这些精确路径；内容可能发送给已批准的模型提供方。不会因此授权写入或读取目录新增文件。' }, null, 2));
-  }
-
   async function managedRun(ctx, action) {
     const controller = new AbortController();
     autopilotController = controller;
@@ -929,7 +924,6 @@ ${JSON.stringify({
         const io = await createAutopilotIO({
           task, cwd, config, gates, ctx, capabilities, worktreeRoot: dirname(store.path),
           loadAgent: async () => (await import('@earendil-works/pi-agent-core')).Agent,
-          confirmDocuments: readFiles => confirmDocumentReads(ctx, readFiles),
           refreshKnowledge: async () => relevantKnowledge(
             await notesDirectory(config,cwd,false).catch(()=>undefined),
             await knowledgeIndex(dirname(store.path)), task.options.taskText
@@ -962,6 +956,13 @@ ${JSON.stringify({
             const artifact = phase === 'brief' ? { 需求:task.outputs.requirements, 设计:task.outputs.design, 计划:task.outputs.planning } : task.outputs[phase];
             show(phase, `${phaseLabel(phase)} · 本步执行结束`, {announce:true,separate:false},
               artifact ? transcriptText(JSON.stringify(artifact, null, 2), 2400) : '');
+          },
+          modelRecord: ({phase,role,model,request,stopReason,input,output}) => {
+            if (!hasWorkflowCards()) return;
+            cards.post('model', `${phaseLabel(phase)} · ${role} · ${model} · 请求 ${request}`,
+              `模型请求已返回 · ${stopReason ?? '未知状态'}`,
+              { runId, request, input: input === undefined ? '未采集' : transcriptText(input, 8000),
+                output: output === undefined ? '未采集' : transcriptText(output, 8000) });
           },
           progress: ({phase,role,model,thinking,gate,detail,operation})=>{
             if (detail) { detailProgress(detail, operation); return; }
@@ -1201,9 +1202,6 @@ ${JSON.stringify({
       if (options.runMode !== 'manual') {
         try { ({ documents } = await prepareAutopilotScope(cwd, config, options)); }
         catch (error) { return reportScopeBlock(error, cwd); }
-        if (documents && !await confirmDocumentReads(ctx, documents)) {
-          return reportScopeBlock(new AutopilotScopeError('只读文档授权未获确认，未启动 Agent。', { retryWithoutConfig: true }), cwd);
-        }
       }
       const inventory=await projectInventory(cwd);
       const capabilities=projectCapabilities(options,config,cwd,inventory,plan);

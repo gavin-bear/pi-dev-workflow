@@ -202,7 +202,8 @@ export async function runChild(Agent, ctx, options) {
     if (reportedResponses >= requests) return;
     const text = message.content?.filter(part => part.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n');
     modelProgress({ state: 'returned', request: ++reportedResponses, stopReason: message.stopReason,
-      text: ['stop', 'length', 'toolUse'].includes(message.stopReason) ? text : undefined });
+      text: ['stop', 'length', 'toolUse'].includes(message.stopReason) ? text : undefined,
+      output: ['stop', 'length', 'toolUse'].includes(message.stopReason) ? JSON.stringify((message.content ?? []).filter(part => part.type === 'text' || part.type === 'toolCall')) : undefined });
   };
   const settleRequest = async () => {
     if (!pendingRequest) return;
@@ -279,7 +280,8 @@ export async function runChild(Agent, ctx, options) {
         if (controller.signal.aborted || streamOptions?.signal?.aborted) throw new Error('Child aborted.');
         if (!options.unlimitedCalls && requests >= limits.maxTurns) { failure = 'turn-limit'; throw new Error('Child turn limit reached.'); }
         requests++;
-        modelProgress({ state: 'started', request: requests });
+        modelProgress({ state: 'started', request: requests,
+          input: JSON.stringify(context, (_key, value) => value?.type === 'thinking' ? undefined : value) });
         try {
           const combined = streamOptions?.signal ? AbortSignal.any([controller.signal, streamOptions.signal]) : controller.signal;
           const stream = ctx.modelRegistry.streamSimple(selected, context, { ...streamOptions, signal: combined, maxTokens: limits.maxOutput });

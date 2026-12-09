@@ -23,7 +23,9 @@ function contractEvidence(task, value, revision, extra = []) {
   const contract = engine.phaseContract(task.phase);
   requireEvidence(!!contract, 'This phase cannot receive an artifact');
   const allowed = new Set([...Object.keys(contract.required), ...Object.keys(contract.optional ?? {})]);
-  requireEvidence(Object.keys(value).every(key => allowed.has(key) || extra.includes(key)), 'Unexpected phase artifact fields');
+  const unexpected = Object.keys(value).filter(key => !allowed.has(key) && !extra.includes(key));
+  requireEvidence(!unexpected.length, 'Unexpected phase artifact fields: ' +
+    unexpected.slice(0, 5).map(key => /^[a-zA-Z][\w-]{0,63}$/.test(key) ? key : '[非标准字段名]').join(', '));
   const evidence = Object.fromEntries(Object.entries(value).filter(([key]) => allowed.has(key)));
   try { engine.advance(structuredClone(task), evidence, revision); }
   catch (error) { throw fault('invalid-evidence', safeMessage(error.message)); }

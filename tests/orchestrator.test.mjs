@@ -110,6 +110,16 @@ async function fixture(t, options = {}) {
     get task() { return task; }, async reload() { task = await saved(); return task; } };
 }
 
+test('unexpected requirement fields pause with actionable field names', async t => {
+  const f = await fixture(t);
+  const generate = f.io.generate;
+  f.io.generate = async phase => ({ ...await generate(phase), extraDebug: 'not in contract' });
+  await runAutopilot(f.task, f.io);
+  assert.equal(f.task.phase, 'requirements');
+  assert.equal(f.task.automation.reason, 'invalid-evidence');
+  assert.match(f.task.automation.detail, /extraDebug/);
+});
+
 // Catches skipping mandatory stages, review binding, local learning or acceptance provenance.
 test('auto completes using real Git/shell evidence and saves complete acceptance provenance', async t => {
   const f = await fixture(t);

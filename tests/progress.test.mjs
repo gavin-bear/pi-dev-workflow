@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bindWebStop, createProgress, webSessionAnchor } from '../extensions/progress.mjs';
+import { workflowNotice, workflowObservation } from '../extensions/observer.mjs';
 
 const symbol = Symbol.for('@agegr/pi-web/session-liveness/v1');
 
@@ -52,4 +53,13 @@ test('聊天回看按阶段限制明细体积', () => {
   timeline.finish('已暂停');
   assert.equal(timeline.data.current,'已暂停');
   assert.ok(timeline.data.phases[1].ended);
+});
+
+test('只读观察只把仍在运行的审批显示为待处理，预算暂停可跨会话查看', () => {
+  const task={id:'task',phase:'development',automation:{awaitingApproval:{kind:'gate-execution',time:'2026-12-10T02:00:00Z'}}};
+  assert.equal(workflowNotice(workflowObservation(task,false)),undefined);
+  assert.equal(workflowNotice(workflowObservation(task,true)).kind,'approval');
+  task.automation={paused:true,reason:'budget'};
+  assert.equal(workflowNotice(workflowObservation(task,false)).kind,'budget');
+  assert.equal(workflowNotice({taskId:'task',state:'unverified-acceptance',accepted:'invalid'}),undefined);
 });

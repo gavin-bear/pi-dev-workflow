@@ -1,4 +1,4 @@
-import { herdrHealth, observeProject, workflowObservation } from './observer.mjs';
+import { herdrHealth, observeProject, workflowNotice, workflowObservation } from './observer.mjs';
 import { bindWebStop, chatPromptTitle, createProgress, phaseLabel, PROGRESS, webSessionAnchor } from './progress.mjs';
 import { CONVERSATION, hasWorkflowCards, legacyTimePause, transcriptText, workflowConversation } from './conversation.mjs';
 import { runTaskProcess } from './task-process.mjs';
@@ -248,6 +248,7 @@ export default function devWorkflow(pi) {
   let commandBusy = false;
   let active;
   let autopilotController;
+  const observerNotices=new Set();
   const cards = workflowConversation(pi);
   pi.on('context', event => ({ messages: event.messages.filter(message =>
     !(message.role === 'custom' && message.customType === CONVERSATION)) }));
@@ -645,9 +646,24 @@ ${JSON.stringify({
     return {rows,nativeSkills:id ? undefined : native.map(row => ({name:row.name,scope:row.sourceInfo?.scope,path:row.sourceInfo?.path}))};
   }
 
-  command('eval','固定任务离线评测与同基线对照',async(args,ctx)=>{
+  command('eval','确定性评测、获准真实模型评测与同基线对照',async(args,ctx)=>{
     const [action,first,second,...extra]=args.split(/\s+/);
     if (action==='list' && !first) { notify(ctx,JSON.stringify(suites,null,2)); return; }
+    if (action==='real-model') {
+      const path=args.slice(action.length).trim();
+      if (!isAbsolute(path)) throw new Error('用法 /eval real-model /绝对路径/合同.json');
+      const {readRealEvaluation,runRealEvaluation}=await import('./real-evaluation.mjs');
+      const contract=await readRealEvaluation(path);
+      const config=await configuration();
+      await managedRun(ctx,async ({signal})=>projectState(ctx,async (store,cwd)=>{
+        const rows=await runRealEvaluation({contract,cwd,output:join(dirname(store.path),'evaluations'),ctx,config,signal,
+          loadAgent:async ()=>(await import('@earendil-works/pi-agent-core')).Agent,
+          confirm:detail=>confirm(ctx,'批准两组真实模型评测及其数据发送和费用？',JSON.stringify(detail,null,2))});
+        notify(ctx,JSON.stringify(rows.map(({id,arm,status,runnerStatus,failureReason,cleanup})=>
+          ({id,arm,status,runnerStatus,failureReason,cleanup})),null,2));
+      }));
+      return;
+    }
     const output=await projectState(ctx,store=>join(dirname(store.path),'evaluations'));
     if (action==='run' && Object.hasOwn(suites,first) && !extra.length &&
         (suites[first].arm==='skill-on' ? isAbsolute(second ?? '') : !second)) {
@@ -669,7 +685,7 @@ ${JSON.stringify({
       notify(ctx,JSON.stringify(compareEvaluations(rows.filter(row=>row.suite===first),rows.filter(row=>row.suite===second)),null,2));
       return;
     }
-    throw new Error('用法 /eval list | run SUITE [绝对检出目录] | report [SUITE] | compare A B');
+    throw new Error('用法 /eval list | run SUITE [绝对检出目录] | real-model /合同.json | report [SUITE] | compare A B');
   });
 
   command('dev-optimize','查看、启用或撤销已评测的项目优化',async(args,ctx)=>{
@@ -2104,12 +2120,15 @@ ${JSON.stringify({
   pi.registerCommand('dev-observe',{
     description:'只读观察本项目及配置授权的 Herdr 项目',
     handler:async (args,ctx)=>{
-      if (!['','--projects'].includes(args.trim())) return notify(ctx,'用法 /dev-observe [--projects]','warning');
+      const flags=args.trim().split(/\s+/).filter(Boolean);
+      if (new Set(flags).size!==flags.length || flags.some(flag=>!['--projects','--notices'].includes(flag))) {
+        return notify(ctx,'用法 /dev-observe [--projects] [--notices]','warning');
+      }
       if (!allowedProject(ctx)) return notify(ctx,'请先核对并信任项目','warning');
       try {
         const cwd=await realpath(ctx.cwd), config=await configuration();
         const here=await observeProject(stateRoot(),cwd);
-        const approved=args.trim() ? await Promise.all((config.observeProjects ?? []).filter(path=>path!==cwd)
+        const approved=flags.includes('--projects') ? await Promise.all((config.observeProjects ?? []).filter(path=>path!==cwd)
           .map(async path=>await realpath(path).catch(()=>null)===path?path:null)) : [];
         const projects=[cwd,...new Set(approved.filter(Boolean))];
         const visible=await Promise.all(projects.slice(1).map(project=>observeProject(stateRoot(),project)));
@@ -2119,7 +2138,33 @@ ${JSON.stringify({
         const herdr=projectCapabilities(savedOptions,config,cwd,[],{}).herdr.eligible ?
           await herdrHealth(process.env,projects.filter(path=>config.projects?.[path]?.capabilities?.herdr!=='off')) :
           {status:'disabled',observer:'native-pi'};
-        notify(ctx,JSON.stringify({workflow:here.workflow ?? {status:here.status},herdr,...(args.trim()?{projects:[here,...visible]}:{})},null,2));
+        if (flags.includes('--notices')) {
+          const {browserOptimizations}=await import('./regression.mjs');
+          const publish=(project,taskId,kind,stamp,text)=>{
+            const key=JSON.stringify([project,taskId,kind,stamp]);
+            if (observerNotices.has(key)) return;
+            if (observerNotices.size>=128) observerNotices.delete(observerNotices.values().next().value);
+            observerNotices.add(key);
+            notify(ctx,`${basename(project)} · ${taskId.slice(0,8)} · ${text}`);
+          };
+          for (const row of [here,...visible]) {
+            const event=workflowNotice(row.workflow);
+            if (event) publish(row.project,row.workflow.taskId,event.kind,event.stamp,event.text);
+            const directory=projectDirectory(stateRoot(),row.project);
+            const optimizations=await Promise.all([browserOptimizations(directory),skillOptimizations(directory)]).catch(()=>[]);
+            for (const candidate of optimizations.flat()) {
+              const taskId=candidate.sourceEvidence?.[0]?.taskId;
+              const reviewed=candidate.status==='evaluated' ||
+                candidate.approvalStatus==='evaluated' && candidate.evaluationResult?.evidence?.ok ||
+                candidate.approvalStatus==='approved' && candidate.evaluationResult?.execution?.ok;
+              if (reviewed && typeof taskId==='string' && /^[a-f0-9-]{36}$/.test(taskId)) {
+                publish(row.project,taskId,'candidate',candidate.proposedVersion,'优化候选待批准');
+              }
+            }
+          }
+        }
+        notify(ctx,JSON.stringify({workflow:here.workflow ?? {status:here.status},herdr,
+          ...(flags.includes('--projects')?{projects:[here,...visible]}:{})},null,2));
       } catch { notify(ctx,'无法读取观察状态','warning'); }
     }});
   command('workflow-doctor', '检查 /dev 在本会话的配置、Skill 和模型范围', async (_args, ctx) => {

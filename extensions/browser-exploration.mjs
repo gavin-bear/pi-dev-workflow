@@ -11,6 +11,7 @@ import { taskProcessScope, stopTaskScope } from './task-process.mjs';
 import { suspectedSecret } from './reviewer.mjs';
 import { digest, readBoundedFile } from './revision.mjs';
 import { chromeIdentity, installedTree } from './regression.mjs';
+import { startBrowserServer } from './browser-server.mjs';
 
 const root = fileURLToPath(new URL('../evaluation/browser/',import.meta.url));
 const cliVersion='0.1.25';
@@ -42,20 +43,20 @@ export async function explorationRuntime(chrome) {
   } catch { return null; }
 }
 
-export function validBrowserOperation(input, files) {
+export function validBrowserOperation(input, files, routes) {
   if (!input || !operations.includes(input.action)) return false;
   const {action,file,target,text,key}=input;
-  const keys={open:['file'],click:['target'],fill:['target','text'],press:['key'],expect:['text']}[action] ?? [];
+  const keys={open:[routes?'route':'file'],click:['target'],fill:['target','text'],press:['key'],expect:['text']}[action] ?? [];
   if (Object.keys(input).length!==keys.length+1 || !keys.every(name=>Object.hasOwn(input,name))) return false;
-  if (action==='open') return files.includes(file);
+  if (action==='open') return routes ? routes.includes(input.route) : files.includes(file);
   if (['click','fill'].includes(action) && (typeof target!=='string' || !snapshotRef.test(target))) return false;
   if (action==='fill' || action==='expect') return approvedText(text);
   if (action==='press') return ['Enter','Tab','Escape','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(key);
   return true;
 }
 
-export function createBrowserExploration({cwd,files,runtime,observe,artifacts,signal:runSignal,onUnconfirmed}) {
-  let server, directory, env, session, origin, file, servedHash, pagePath, pageHtml, opened=false, calls=0, running;
+export function createBrowserExploration({cwd,files,runtime,observe,artifacts,signal:runSignal,onUnconfirmed,serverPlan,serverConfig}) {
+  let server, dynamic, directory, env, session, origin, file, servedHash, pagePath, pageHtml, opened=false, calls=0, running;
   let disposed=false, ready=false, attemptedOpen=false, refs=new Set();
   const scope = taskProcessScope();
   const call=async (args,options={})=>{
@@ -71,17 +72,22 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
     session='dev-'+randomUUID().slice(0,12);
     env={HOME:directory,TMPDIR:directory,PATH:dirname(process.execPath)+':/usr/bin:/bin',XDG_CACHE_HOME:directory,
       PWTEST_SOCKETS_DIR:join(directory,'s'),CI:'1',NO_UPDATE_NOTIFIER:'1',...scope.env};
-    server=createServer((req,res)=>{
-      if (req.method==='GET' && req.url==='/favicon.ico') { res.writeHead(204).end(); return; }
-      if (req.method!=='GET' || !pagePath || req.url!==pagePath) { res.writeHead(404).end(); return; }
-      servedHash=digest(pageHtml);
-      res.writeHead(200,{'content-type':'text/html; charset=utf-8','content-security-policy':csp,'cache-control':'no-store'}).end(pageHtml);
-    });
-    await new Promise((resolve,reject)=>{
-      server.once('error',reject);
-      server.listen(0,'127.0.0.1',resolve);
-    });
-    origin='http://127.0.0.1:'+server.address().port;
+    if (serverPlan) {
+      dynamic=await startBrowserServer(serverPlan,serverConfig,{home:directory,signal:runSignal??signal,observe,onUnconfirmed});
+      origin=dynamic.origin;
+    } else {
+      server=createServer((req,res)=>{
+        if (req.method==='GET' && req.url==='/favicon.ico') { res.writeHead(204).end(); return; }
+        if (req.method!=='GET' || !pagePath || req.url!==pagePath) { res.writeHead(404).end(); return; }
+        servedHash=digest(pageHtml);
+        res.writeHead(200,{'content-type':'text/html; charset=utf-8','content-security-policy':csp,'cache-control':'no-store'}).end(pageHtml);
+      });
+      await new Promise((resolve,reject)=>{
+        server.once('error',reject);
+        server.listen(0,'127.0.0.1',resolve);
+      });
+      origin='http://127.0.0.1:'+server.address().port;
+    }
     await writeFile(join(directory,'settings.json'),JSON.stringify({browser:{browserName:'chromium',isolated:true,
       launchOptions:{executablePath:runtime.chrome,chromiumSandbox:true,args:[
         '--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--disable-background-networking'
@@ -100,6 +106,7 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
       if (!directory) await setup(signal);
       if (!ready) throw new Error('Browser initialization failed');
       signal?.throwIfAborted();
+      await dynamic?.check();
       const options={signal};
       if (action==='open') {
         file=input.file;
@@ -107,17 +114,20 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
         pagePath=undefined;
         refs = new Set();
         opened=false;
-        const html=await readBoundedFile(cwd,file,256*1024);
-        if (suspectedSecret.test(html)) throw new Error('Potentially sensitive page');
         if (attemptedOpen) await call(['close'],{...options,timeout:6000});
-        pageHtml=html;
-        pagePath='/'+randomUUID();
+        if (dynamic) pagePath=input.route;
+        else {
+          const html=await readBoundedFile(cwd,file,256*1024);
+          if (suspectedSecret.test(html)) throw new Error('Potentially sensitive page');
+          pageHtml=html;
+          pagePath='/'+randomUUID();
+        }
         attemptedOpen=true;
         const response=await call(['open',origin+pagePath,'--config='+join(directory,'settings.json'),'--idle-timeout=30000','--json'],options);
         if (commandOutput(response).isError) throw new Error('Page navigation failed');
-        opened=!!servedHash;
+        opened=!!dynamic || !!servedHash;
         if (!opened) throw new Error('Page unavailable');
-        result='Opened approved project page '+file;
+        result='Opened approved project page '+(dynamic?pagePath:file);
       } else {
         if (!opened || input.target && !refs.has(input.target)) throw new Error('Open an approved page and select a snapshot reference');
         const args=action==='expect'?['snapshot']:action==='click'?['click',input.target]:action==='fill'?['fill',input.target,input.text]:
@@ -147,7 +157,8 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
             result='Observed the expected text in the fresh page snapshot.';
           } else if (action==='snapshot') {
             if (!Array.isArray(raw.snapshot)) throw new Error('Snapshot output unavailable');
-            const output=JSON.stringify({snapshot:raw.snapshot}).replaceAll(pagePath,'/[page]').replaceAll(origin,'[loopback]');
+            const serialized=JSON.stringify({snapshot:raw.snapshot}).replaceAll(origin,'[loopback]');
+            const output=dynamic?serialized:serialized.replaceAll(pagePath,'/[page]');
             const sensitive=suspectedSecret.test(output);
             refs = sensitive?new Set():new Set([...output.matchAll(/"ref":"((?:f[0-9]{1,4})?e[0-9]{1,6})"/g)].map(match=>match[1]));
             result=sensitive?'Snapshot withheld because it contains potentially sensitive text.':
@@ -166,19 +177,22 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
       return reply(result);
     } finally {
       await observe({action,state,file,fileHash:servedHash,elapsedMs:Date.now()-started,
+        ...(dynamic && pagePath?{route:pagePath}:{}),
         ...(input.target?{target:input.target}:{}),...(input.key?{key:input.key}:{}),
         ...(input.text?{textHash:digest(input.text)}:{}),
         ...(['screenshot','console','requests'].includes(action) && state==='completed'?{result}:{})});
     }
   }
   return {
-    skill:browserSkill,
+    skill:serverPlan ? {...browserSkill,content:skillContent.replace('the approved HTML scope','the approved routes: '+serverPlan.routes.join(', ')),
+      contentHash:digest(skillContent.replace('the approved HTML scope','the approved routes: '+serverPlan.routes.join(', ')))} : browserSkill,
     tool:{name:'explore_approved_page',label:'Playwright CLI · approved page',description:
-      'Explore an approved local page with Playwright CLI. Open only a listed HTML file. Use snapshot e-ref values for click/fill. Expect checks the current snapshot for synthetic expected text. No external page, script or credentials are allowed.',
+      'Explore an approved local page with Playwright CLI. '+(serverPlan?'Use open with an approved route. ':'Open only a listed HTML file. ')+
+      'Use snapshot e-ref values for click/fill. Expect checks the current snapshot for synthetic expected text. No external page, script or credentials are allowed.',
       parameters:{type:'object',properties:{action:{type:'string',enum:operations},file:{type:'string'},target:{type:'string'},
-        text:{type:'string'},key:{type:'string'}},required:['action'],additionalProperties:false},
+        ...(serverPlan?{route:{type:'string',enum:serverPlan.routes}}:{}),text:{type:'string'},key:{type:'string'}},required:['action'],additionalProperties:false},
       async execute(_id,input,signal) {
-        if (disposed || running || signal?.aborted || calls>=12 || !validBrowserOperation(input,files)) {
+        if (disposed || running || signal?.aborted || calls>=12 || !validBrowserOperation(input,files,serverPlan?.routes)) {
           await observe({action:'rejected',state:'permission-or-limit'});
           return reply('Browser operation refused by scope, cancellation or call limit.');
         }
@@ -197,6 +211,7 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
         server.closeAllConnections();
         await new Promise(resolve=>server.close(resolve));
       }
+      await dynamic?.close();
       if (closed) await rm(directory,{recursive:true,force:true});
       else onUnconfirmed?.();
       if (calls) await observe({action:'close',state:closed?'closed':'unconfirmed'});

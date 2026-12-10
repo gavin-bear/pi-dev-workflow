@@ -1,4 +1,4 @@
-# Pi Dev Workflow 1.8.0 技术架构
+# Pi Dev Workflow 1.9.0 技术架构
 
 Auto 和 Guided 由 orchestrator.mjs 驱动 engine.mjs 的持久状态机。autopilot-runtime.mjs 负责 SDK 调用、模型约束、授权、门禁和 Worktree 集成。Manual 复用 Git、门禁与审查证据。Advisor 使用单独的会话统计。
 
@@ -35,3 +35,9 @@ Auto 和 Guided 由 orchestrator.mjs 驱动 engine.mjs 的持久状态机。auto
 `browser-exploration.mjs` 提供独立的本地服务和 CLI 会话。`regression.mjs` 负责正式的版本绑定断言与候选复用。`engine.mjs` 继续检查必要门禁，Manual 在独立审查后使用同一验收收据格式。
 
 `observer.mjs` 汇集获准项目持久状态和 Herdr 快照。Worker 生命周期源于现有 Worktree 执行器。工程审批和状态变更继续由 Pi 工作流处理。
+
+## 1.9.0 评测和动态浏览器
+
+`real-evaluation.mjs` 使用当前 Pi 会话的原生 Model Registry，在临时 Git 副本运行普通 SDK Agent 与现有 `runAutopilot`。两组共享固定行为门禁和同一模型合同。专用评测范围不注入项目级线索、技能或知识。测量类型、行为验收与工作流验收各自留证。
+
+`browser-server.mjs` 在工作流已批准的项目和版本内启动动态服务，并用监听地址、进程组和实际就绪响应确认身份。浏览器操作继续使用现有 Playwright CLI 适配器，正式门禁通过原验证阶段执行。静态 HTML 的服务、回执和候选协议继续兼容。

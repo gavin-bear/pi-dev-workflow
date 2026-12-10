@@ -39,6 +39,8 @@ build/
 .idea/
 
 /logs/
+/dist/
+/evaluation/browser/node_modules/
 .cursor/
 .claude/
 

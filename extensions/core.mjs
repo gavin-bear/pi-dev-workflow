@@ -72,6 +72,20 @@ export function browserFiles(capabilities, config, cwd, files, worker = false) {
   return (config.projects?.[cwd]?.browser?.files ?? []).filter(file=>files.includes(file));
 }
 
+export const browserRoute = value => typeof value==='string' && value.length<=200 &&
+  /^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]*$/.test(value);
+
+function validBrowserServer(server) {
+  const boundedInt = (value,min,max) => Number.isSafeInteger(value) && value>=min && value<=max;
+  return server && Object.keys(server).every(key=>['argv','inputs','port','ready','routes','startupMs','lifetimeMs'].includes(key)) &&
+    Array.isArray(server.argv) && server.argv.length>=2 && server.argv.length<=20 && isAbsolute(server.argv[0]) &&
+    server.argv.every(value=>typeof value==='string' && value.length<=512 && !/[\x00-\x1f\x7f]/.test(value)) &&
+    Array.isArray(server.inputs) && server.inputs.length>=1 && server.inputs.length<=12 && server.inputs.every(validProjectFile) &&
+    Array.isArray(server.routes) && server.routes.length>=1 && server.routes.length<=12 && server.routes.every(browserRoute) &&
+    browserRoute(server.ready) && boundedInt(server.port,1024,65535) &&
+    boundedInt(server.startupMs,1000,60000) && boundedInt(server.lifetimeMs,server.startupMs,180000);
+}
+
 export function browserContract(capabilities, task, gates) {
   if (capabilities.browser.mode === 'off' && (task.options?.requiredBrowser || task.requiredBrowserGate ||
     task.outputs?.requirements?.browserGate || task.requiredProjectBrowserGates?.length || gates.some(isBrowserGate))) {
@@ -481,10 +495,11 @@ export function validateConfig(config) {
     (row.profile===undefined || profiles.includes(row.profile)) &&
     (row.capabilities===undefined || validMap(row.capabilities, value=>capabilityModes.includes(value)) &&
       Object.keys(row.capabilities).every(key=>['browser','visual','herdr'].includes(key))) &&
-    (row.browser===undefined || row.browser && Object.keys(row.browser).every(key=>['chrome','files'].includes(key)) &&
+    (row.browser===undefined || row.browser && Object.keys(row.browser).every(key=>['chrome','files','server'].includes(key)) &&
       typeof row.browser.chrome==='string' && isAbsolute(row.browser.chrome) &&
       Array.isArray(row.browser.files) && row.browser.files.length<=12 &&
-      row.browser.files.every(file=>validProjectFile(file) && /\.html?$/.test(file)))) ||
+      (row.browser.server===undefined || validBrowserServer(row.browser.server)) &&
+      row.browser.files.every(file=>validProjectFile(file) && (row.browser.server ? uiFile(file) : /\.html?$/.test(file))))) ||
     !Object.keys(config.projects).every(isAbsolute))) throw new Error('项目画像或专项能力配置无效');
   if ('gates' in config && !validMap(config.gates, list => Array.isArray(list) && list.length <= 8 &&
     list.every(gate => typeof gate?.name === 'string' && /^[\p{L}\p{N} _-]{1,45}$/u.test(gate.name) &&

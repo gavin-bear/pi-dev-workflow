@@ -70,7 +70,7 @@ export async function gateApproval(cwd, gates) {
     browser.push({script:await fileIdentity(formalBrowserScript),inputs:(await formalBrowserInputs(cwd,gate.argv)).fingerprint});
   }
   return { signature: digest({ gates, head, sources, executables, ...(browser.length?{browser}:{}) }),
-    gates, sources, head, executables };
+    gates, sources, head, executables, explicit };
 }
 
 export function gateDiagnostic(cause, knownFiles = [], cwd) {
@@ -205,10 +205,11 @@ export async function prepareAutopilotScope(cwd, config, options, approvedDocume
 }
 
 export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadAgent, ctx, save: persist, confirm: requestConfirmation, status = () => {}, progress = () => {}, modelRecord = () => {}, signal, onUnconfirmed = () => {},
-  worktreeRoot, capabilities, refreshKnowledge, refreshExperience, phaseStarted, phaseCompleted, loadSkills = async () => [], learn }) {
+  worktreeRoot, capabilities, refreshKnowledge, refreshExperience, phaseStarted, phaseCompleted, loadSkills = async () => [], learn,
+  evaluationBoundary }) {
   const confirm = async (kind, detail) => {
     signal?.throwIfAborted();
-    if (kind === 'gate-execution') {
+    if (kind === 'gate-execution' && !detail.executionInputsChanged) {
       const commands = detail.commands.map(command => command.argv);
       if (!(await Promise.all(commands.map(argv => projectCommandNeedsApproval(cwd, argv)))).some(Boolean)) return true;
     }
@@ -322,11 +323,13 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     }
     if (prior?.signature !== signature || newProvider || approvedProviders.size !== prior?.approvedProviders?.length) {
       const now = new Date().toISOString();
-      const gateInputs = prior?.scopeSignature === scopeSignature ? prior.initialGateInputs : (await gateApproval(cwd, gates)).sources;
+      const initial=prior?.scopeSignature === scopeSignature ? null : await gateApproval(cwd,gates);
       if (prior) (task.authorizationHistory ??= []).push(prior);
       task.authorization = { ...policy, signature, scopeSignature, limits, gateSignature: gateSignature(gates),
         approvedProviders: [...approvedProviders].sort(),
-        initialGateInputs: gateInputs, time: newProvider || upward ? now : prior?.time ?? now, updatedAt: now };
+        initialGateInputs: initial?.sources ?? prior?.initialGateInputs,
+        initialGateExecutables: initial?.executables ?? prior?.initialGateExecutables,
+        time: newProvider || upward ? now : prior?.time ?? now, updatedAt: now };
       await save();
     }
   }
@@ -407,13 +410,28 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     const chosen=task.specialtyTools ??= [];
     const entry={tool:'playwright-cli',role,jobId,files,time:new Date().toISOString(),model:modelKey(model)};
     const selected=await import('./browser-exploration.mjs');
-    const runtime=await selected.explorationRuntime(config.projects[cwd].browser.chrome);
+    const browserConfig=config.projects[cwd].browser;
+    const runtime=await selected.explorationRuntime(browserConfig.chrome);
     if (!runtime) {
       chosen.push({...entry,state:'unavailable',reason:'locked-dependencies-or-browser-missing'});
       await save();
       return undefined;
     }
-    if (!await confirm('browser-exploration',{...entry,runtime,scope:'Task-owned loopback server, approved static HTML only. Redacted snapshots may go to the listed model. Screenshots stay local.'})) {
+    let serverPlan;
+    if (browserConfig.server) {
+      // Each dynamic server is approved for one specific worktree. Do not reuse the main checkout approval in workers.
+      if (jobId || browserConfig.server.inputs.some(path=>approvedFiles.includes(path))) return undefined;
+      const {browserServerPlan}=await import('./browser-server.mjs');
+      serverPlan=await browserServerPlan(cwd,browserConfig.server).catch(()=>undefined);
+      if (!serverPlan) {
+        chosen.push({...entry,state:'unavailable',reason:'invalid-development-server-inputs'});
+        await save();
+        return undefined;
+      }
+    }
+    if (!await confirm('browser-exploration',{...entry,runtime,serverPlan,scope:serverPlan ?
+      'Approved development server and loopback origin. Redacted snapshots may go to the listed model. Screenshots stay local.' :
+      'Task-owned loopback server, approved static HTML only. Redacted snapshots may go to the listed model. Screenshots stay local.'})) {
       chosen.push({...entry,state:'denied',reason:'operator-denied'});
       await save();
       return undefined;
@@ -422,7 +440,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     await save();
     return {skill:selected.browserSkill,create(root) {
       let commit;
-      return selected.createBrowserExploration({cwd:root,files,runtime,signal,onUnconfirmed,
+      return selected.createBrowserExploration({cwd:root,files,runtime,signal,onUnconfirmed,serverPlan,serverConfig:browserConfig.server,
         artifacts:join(worktreeRoot,'browser-artifacts',task.id),
         observe:async row=>{
           if (chosen.length>=160) return;
@@ -469,7 +487,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       } };
       activeCalls.add(record.callId);
       const result = await runChild(await agentClass(), ctx, {
-        model, thinking: thinking(model, role), tools:[...tools, clueLookup, ...(browser ? [browser.tool] : [])],
+        model, thinking: thinking(model, role), tools:[...tools, ...(evaluationBoundary ? [] : [clueLookup]), ...(browser ? [browser.tool] : [])],
         signal, maxOutput: 2048, maxText: 12000,
         toolProgress:toolProgress(phase,role), modelProgress:modelProgress(phase,role,model), stopRepeatedReads:true,
         unlimitedCalls: true, requestBudget: requestBudget(record), timeoutMs,
@@ -932,17 +950,26 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       const prior = task.gateApproval?.sources ?? task.authorization?.initialGateInputs ?? {};
       const changed = [...new Set([...Object.keys(prior), ...Object.keys(approval.sources)])]
         .filter(path => prior[path] !== approval.sources[path]);
+      const previousExecutables=task.gateApproval?.executables ?? task.authorization?.initialGateExecutables;
+      const gateDefinition=gateSignature(gates);
+      const previousGateDefinition=task.gateApproval?.gateDefinition ?? task.authorizationHistory?.at(-1)?.gateSignature;
+      const executionInputsChanged=!!(previousExecutables && digest(previousExecutables)!==digest(approval.executables) ||
+        previousGateDefinition && previousGateDefinition!==gateDefinition || changed.some(path=>
+          /(?:^|\/)(?:package(?:-lock)?\.json|pom\.xml|pyproject\.toml|Makefile|[^/]*\.lock)$/i.test(path) ||
+          approval.explicit.includes(path) && /\.(?:[cm]?js|[cm]?ts|py|sh)$/i.test(path)));
       const detail = { commands: gates.map(({ name, argv }) => ({ name, argv })), git: before.commit,
         diffHash: before.diffHash, fingerprint: approval.signature, executables: approval.executables, changedFiles: changed.slice(0, 80),
-        changedFileCount: changed.length, boundary: '项目内直接命令免授权；Git、项目外路径及无法判断边界的命令需确认。项目脚本不是操作系统沙箱。' };
+        changedFileCount: changed.length, executionInputsChanged,
+        boundary: '项目内直接命令免授权；执行输入变化、Git、项目外路径及无法判断边界的命令需确认。项目脚本不是操作系统沙箱。' };
       if (!await confirm('gate-execution', detail)) throw error('permission', '该版本的门禁执行未获批准');
       const requireSameInputs = async () => {
+        await evaluationBoundary?.checkGates();
         if (approval.signature !== (await gateApproval(cwd, gates)).signature) {
           throw error('revision-changed', '门禁入口或项目执行文件已变化，当前结果不能验收');
         }
       };
       await requireSameInputs();
-      task.gateApproval = { signature: approval.signature, sources: approval.sources };
+      task.gateApproval = { signature: approval.signature, sources: approval.sources, executables:approval.executables, gateDefinition };
       const rows = [];
       task.pending = { taskId: task.id, commit: before.commit, diffHash: before.diffHash, rows };
       await save();
@@ -953,7 +980,8 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
         const started = Date.now();
         await requireSameInputs();
         let exitCode = 0, failure, failureSummary, diagnostic, output;
-        try { ({stdout:output} = await runTaskProcess(gate.argv[0], gate.argv.slice(1), { cwd, signal, timeout, maxBuffer: 1024 * 1024, onUnconfirmed })); }
+        try { ({stdout:output} = await runTaskProcess(gate.argv[0], gate.argv.slice(1), { cwd, signal, timeout, maxBuffer: 1024 * 1024, onUnconfirmed,
+          env: evaluationBoundary?.env })); }
         catch (cause) {
           output = cause.stdout;
           exitCode = cause.name !== 'AbortError' && Number.isInteger(cause.code) ? cause.code : null;

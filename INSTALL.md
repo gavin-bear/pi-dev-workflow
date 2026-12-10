@@ -1,4 +1,4 @@
-# Pi Dev Workflow 1.8.0 部署与使用手册
+# Pi Dev Workflow 1.9.0 部署与使用手册
 
 macOS · 2026-12-07
 
@@ -34,9 +34,9 @@ pi --offline --no-extensions --no-skills --no-context-files \
 
 更新、回退和卸载沿用原安装范围。项目级操作在动作前加 `--local`。Pi 提示项目未信任时，先检查项目配置和扩展，再用 `--local --approve` 明确授权这次操作。更新先移除旧声明，注册新包失败时脚本尝试恢复旧声明。用 `pi list` 核对结果后重启 Pi。独立配置、任务状态、工作树、Pi 会话和 Vault 笔记保留为用户数据。若需显式指定 Pi 二进制，设 `PI_DEV_WORKFLOW_PI` 为其绝对路径。 [Pi 包更新和卸载](https://docs.pi.dev/latest/packages)
 
-## 从 1.7.1 升级与回退
+## 从 1.8.0 升级与回退
 
-先结束使用必要浏览器门禁的旧任务，保留 1.7.1 解压目录。将 1.8.0 解压到新目录，用新包的 `scripts/deploy.sh update /旧包目录` 更新。需要回退时，用 1.7.1 包的 `scripts/deploy.sh rollback /当前包目录`，随后重启 Pi。继续使用已有 Pi 配置、认证、任务历史与 Vault。
+先结束使用必要浏览器门禁的旧任务，保留 1.8.0 解压目录。将 1.9.0 解压到新目录，用新包的 `scripts/deploy.sh update /旧包目录` 更新。需要回退时，用 1.8.0 包的 `scripts/deploy.sh rollback /当前包目录`，随后重启 Pi。继续使用已有 Pi 配置、认证、任务历史与 Vault。
 
 1.7.1 的浏览器收据和审批可供追溯。重新运行旧评测合同以生成新版收据，再重新提名、评测、批准。更换收据目录、门禁名称或 Chrome 路径时也采用同一流程。将新任务显式绑定新候选 ID。
 

@@ -1,6 +1,6 @@
 # Pi Dev Workflow 2.0 需求追踪
 
-延续 1.7.1 已核对的第 15 节编号，共 **44 项**。历史矩阵明确标注的级别及发布阻断项已标识。当前环境未找到规格原文件，其余级别保留待核。等级仅记录本版复跑所支持的范围。E2 为本版自动化测试，E3 为真实 Pi/SDK/Git 加确定性 Provider，E4 为对应真实外部工具实测，E5 为用户项目独立业务验收。旧版证据仅作历史参考。
+延续第 15 节的 **44 项**编号。当前环境未找到规格原文。历史矩阵已明确的合同级别继续使用，E05 按 1.9.0 升级规格明确恢复为 M，其余级别保留待核。E2 为自动化测试，E3 为真实 Pi/SDK/Git 加确定性 Provider，E4 为真实外部工具实测，E5 为用户项目独立业务验收。表中原有证据仍属 1.8.0；1.9.0 本轮复跑及原始证据见 [验收记录](VALIDATION.md)。
 
 下表源码路径相对安装包。原始证据见独立验收包内 `logs/`、`regression/`、`specialties/`、`chrome/` 与 `herdr/`。`logs/pi-rpc.jsonl` 为原始 RPC，`logs/pi-rpc.log` 为场景结果。发布阻断按合同 M 项及其实际缺口判断。
 
@@ -31,7 +31,7 @@
 | Q02 | 待核 | 实现 | `extensions/reviewer.mjs`、`engine.mjs` | E3，独立审查收据、review-blocked、BLOCK 覆盖 | 审查语义用夹具 | 否 |
 | Q03 | 待核 | 实现 | `extensions/core.mjs`、`autopilot-runtime.mjs`、`engine.mjs` | E3，高风险 eco/single、实际权限拒绝、安全门禁 | 仍需要项目维护门禁 | 否 |
 | Q04 | 待核 | 实现 | `extensions/swarm.mjs`、`autopilot-runtime.mjs` | E3，review-blocked、protected、隔离合并测试 | 远端策略和语义冲突需人工处理 | 否 |
-| Q05 | M | 部分验收 | `extensions/regression.mjs`、`scripts/browser-behavior.mjs` | E4，八组 Chrome 正反例、截图与 Trace、公开项目候选与正式门禁 | 公开项目静态页面。用户业务 E2E 未验收 | 是 |
+| Q05 | M | 部分验收 | `extensions/browser-server.mjs`、`extensions/browser-exploration.mjs`、`extensions/regression.mjs` | E4，真实 React/Vite 页面、Playwright CLI、正式 Playwright Test 正反例、公开项目候选与门禁 | 夹具由本地操作者修复，真实项目的业务 E2E 尚待用户验收 | 是 |
 | Q06 | S | 未验收 | `skills/dev-ui/`、`extensions/regression.mjs` | E4，公开及合成页面的可访问定位和操作 | 真实设计系统、响应式及视觉人工验收待测 | 否，S 项 |
 | K01 | 待核 | 实现 | `extensions/learning.mjs`、`index.ts` | E2/E3，实际试验 Vault、批准检索、哈希变化和项目范围 | Markdown 及词匹配 | 否 |
 | K02 | 待核 | 实现 | `extensions/learning.mjs`、`core.mjs`、`index.ts` | E2/E3，Vault 项目范围及受限工具测试 | 已授权进程按本机权限运行 | 否 |
@@ -42,13 +42,13 @@
 | L05 | 待核 | 实现 | `extensions/experience.mjs`、`regression.mjs` | E2/E3/E4，历史经验新反例、冲突分类、失效拒绝、复评和撤销 | 按关联读取时复核 | 否 |
 | E01 | 待核 | 实现 | `extensions/evaluation.mjs` | E2/E3，N17 回归、重复身份、实际对照原始结果 | 缺少返工证据保留 unknown | 否 |
 | E02 | 待核 | 实现 | `scripts/evaluate.mjs`、`evaluation/project.mjs` | E2/E3，七条独立 Git 项目记录、基线和负例，另有中断与预算 RPC | 模型为确定性夹具 | 否 |
-| E03 | M | 未验收 | `extensions/index.ts`、`scripts/evaluate.mjs` | E3，真实 Pi 与本地确定性夹具；外部模型 E0 | 缺少模型、数据与费用授权 | 是 |
+| E03 | M | 已实现入口，真实对照待验收 | `extensions/real-evaluation.mjs`、`extensions/evaluation.mjs`、`scripts/evaluate.mjs` | E2，授权闸门、参考答案拒绝、同门禁和独立证据类型；外部模型 E0 | 缺少模型、数据与费用授权 | 是 |
 | E04 | M | 未验收 | `extensions/evaluation.mjs`、`scripts/evaluate.mjs` | E3/E4，公开项目对照；用户项目 E5 未取得 | 同任务回放样本不支持业务收益 | 是 |
-| E05 | 待核 | 实现 | `extensions/regression.mjs`、`index.ts` | E3/E4，候选评测、批准、后续复用、失效和撤销 | 收益 unknown | 否 |
+| E05 | M | 部分验收 | `extensions/regression.mjs`、`extensions/experience.mjs`、`extensions/index.ts` | E3/E4，本轮公开项目候选评测、人工批准、实际复用和回滚；复用结果可在优化预览查看 | 用户项目实效和长期观察待验收，收益 `unknown` | 是 |
 | O01 | 待核 | 实现 | `extensions/observer.mjs`、`index.ts` | E2/E3，核心 RPC 状态、实际专项事件与 Worker 生命周期 | 终端观察接口 | 否 |
 | O02 | S | 部分验收 | `extensions/observer.mjs`、`scripts/test-herdr.mjs` | E4，本版两个真实 Herdr Workspace、Pi Pane 与断线降级 | 跨项目通知与自动定位未实现 | 否，S 项 |
 | P01 | 待核 | 实现 | `extensions/core.mjs`、`index.ts`、`autopilot-runtime.mjs` | E2/E3，越界写入、恶意内容、Bash 和预算拒绝 | 本地进程及可信工具链有相应权限 | 否 |
 | P02 | 待核 | 已验收主要路径 | `extensions/engine.mjs`、`autopilot-runtime.mjs`、`swarm.mjs` | E2/E3，暂停、旧证据拒绝、RPC 终止及恢复 | 无进程无损恢复承诺 | 否 |
 | D01 | 待核 | 实现 | `INSTALL.md`、`VALIDATION.md`、`LIMITATIONS.md` | E2，版本、归档、同字节手册和原始记录可核验 | 外部证据独立归档 | 否 |
 
-**2.0 阻断项**　Q05 用户业务 E2E，E03 获准真实模型评测，E04 用户项目与净收益。
+**2.0 阻断项**　Q05 用户业务 E2E、E03 获准真实模型评测、E04 用户项目与净收益、E05 用户环境中受控优化的效果追踪。准确恢复其余合同级别仍需第 15 节原文。

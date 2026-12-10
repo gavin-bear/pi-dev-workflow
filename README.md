@@ -1,4 +1,4 @@
-# Pi Dev Workflow 1.8.0
+# Pi Dev Workflow 1.9.0
 
 安装、用户配置、状态迁移、完整 Skill 清单以及验证方式见 [中文部署手册](INSTALL.md)。
 
@@ -7,7 +7,7 @@
 - [固定版本 Skill Registry](config/skill-catalog.json)
 - [Obsidian 工程经验模板](obsidian/lesson-template.md)
 
-1.8.0 增加项目画像与专项能力开关，按任务和工作项分配 Skill。受限 SDK Agent 可使用真实 Playwright CLI 探索，正式验收由现有门禁处理。Herdr 提供可选只读观察。候选身份覆盖实际配置，Enter 门禁检查输入后的状态及新增数量。 [本版验收](VALIDATION.md) · [2.0 需求追踪](ACCEPTANCE-2.0.md)
+1.9.0 增加经明确批准的原生模型对照入口和受管动态浏览器探索。项目内常规操作继续沿用 Auto 的低摩擦流程，门禁定义及启动配置变更触发重新确认。 [真实使用回归合同](REAL-WORLD-REGRESSIONS.md) · [本版验收](VALIDATION.md) · [2.0 需求追踪](ACCEPTANCE-2.0.md)
 
 1.7.1 从实际浏览器操作收据识别重复检查，并保留人工提名入口。候选可作为补充检查运行，也可经明确确认成为当前任务的必要门禁。2.0 验收证据和缺口见 [需求追踪](ACCEPTANCE-2.0.md)。1.6.0 支持在真实项目的锁定 Git 基线上重复运行 Plain Pi 和 Workflow，并对照同一项目门禁。1.5.2 修复任务身份去重、首次通过重算、目标实验差异和候选 Skill 试用边界。1.5.1 加固候选执行收据、用量账本、浏览器与 Herdr 证据。1.5.0 增加隔离评测、待确认模型草稿及候选 Skill 独立试验。保留持久状态机、原生 Model Registry、独立 SDK Agent、Worktree、门禁、风险保护、Skill Registry、Obsidian 与安装回退。`/dev` 默认 Auto，在明确授权范围内自动推进；`--guided` 保留需求和计划确认，`--manual` 保留逐阶段 JSON。当前自动路由、权限与恢复流程见 [部署手册](INSTALL.md)。
 

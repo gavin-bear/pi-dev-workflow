@@ -838,6 +838,25 @@ test('项目内 npm test 输入变化后免授权，仍重新绑定门禁指纹'
   assert.ok(f.task.gateApproval.sources['test.js']);
 });
 
+test('npm test 启动配置变化时重新确认，拒绝时不执行新脚本', async t => {
+  const f = await budgetFixture(t, () => artifact);
+  f.gates[0].argv=['npm','test'];
+  await writeFile(join(f.cwd,'package.json'),'{"scripts":{"test":"node test.js"}}\n');
+  await writeFile(join(f.cwd,'test.js'),'process.exit(0);\n');
+  await writeFile(join(f.cwd,'other.js'),'require("node:fs").writeFileSync("marker", "ran");\n');
+  assert.equal((await (await f.open()).verify()).rows[0].ok,true);
+  const previous=f.task.gateApproval.signature;
+  await writeFile(join(f.cwd,'package.json'),'{"scripts":{"test":"node other.js"}}\n');
+  const confirmations=[];
+  const io=await f.open(f.task,{confirm:async(kind,detail)=>{confirmations.push({kind,detail});return false;}});
+  await assert.rejects(io.verify(),{code:'permission'});
+  assert.equal(confirmations.length,1);
+  assert.equal(confirmations[0].kind,'gate-execution');
+  assert.equal(confirmations[0].detail.executionInputsChanged,true);
+  assert.equal(f.task.gateApproval.signature,previous);
+  await assert.rejects(readFile(join(f.cwd,'marker')),{code:'ENOENT'});
+});
+
 test('a tool-scoped diagnostic cannot expose a protected or unrelated file name', async t => {
   const { gateDiagnostic } = await import('../extensions/autopilot-runtime.mjs');
   const result = gateDiagnostic({ stderr: 'TypeError: payload redacted\n at .env:2:1\n at other.txt:4:1\n at /fixture/app.txt:2:9' }, ['app.txt'], '/fixture');

@@ -78,11 +78,11 @@ export async function stopTaskScope(scope, pid) {
 }
 
 // 每次命令使用自己的进程组；Linux 还回收继承了任务标记的独立进程组。
-export async function runTaskProcess(file, args, {cwd, signal, timeout = 120_000, maxBuffer = 1024*1024, onUnconfirmed} = {}) {
+export async function runTaskProcess(file, args, {cwd, signal, timeout = 120_000, maxBuffer = 1024*1024, onUnconfirmed, onSpawn, env = process.env} = {}) {
   signal?.throwIfAborted();
   if (process.platform === 'win32') throw Object.assign(new Error('当前平台不支持受管进程组'), {code:'ENOTSUP'});
   const scope = taskProcessScope();
-  const child = spawn(file, args, {cwd, detached:true, shell:false, stdio:['ignore','pipe','pipe'],env:{...process.env,...scope.env}});
+  const child = spawn(file, args, {cwd, detached:true, shell:false, stdio:['ignore','pipe','pipe'],env:{...env,...scope.env}});
   const output = {stdout:[], stderr:[]};
   const sizes = {stdout:0, stderr:0};
   let failure, cleanup, timer;
@@ -100,6 +100,7 @@ export async function runTaskProcess(file, args, {cwd, signal, timeout = 120_000
       // 不能等 close：派生的后台进程可能继续占有 stdout/stderr。
       child.once('exit', (code, signal) => resolve({code, signal}));
     });
+    if (child.pid) onSpawn?.(child.pid);
     for (const name of ['stdout','stderr']) child[name].on('data', chunk => {
       sizes[name] += chunk.length;
       if (sizes[name] <= maxBuffer) output[name].push(chunk);

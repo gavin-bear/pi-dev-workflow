@@ -18,9 +18,17 @@ import { baselineFiles,knowledgeText,scenarios,suites } from '../evaluation/scen
 import { behaviorImplementation,behaviorSource } from '../extensions/regression.mjs';
 
 const [pi,suiteName,destination,upstream,contractPath,repeatArg,...extra] = process.argv.slice(2);
-if (pi==='--compare-project' && isAbsolute(suiteName ?? '') && !destination) {
+if (pi==='--real-model' && isAbsolute(suiteName ?? '') && !destination) {
+  const {readRealEvaluation}=await import('../extensions/real-evaluation.mjs');
+  const contract=await readRealEvaluation(suiteName);
+  console.log(JSON.stringify({measurement:'project-real-model',status:'contract-preview',contract,
+    execution:'/eval real-model '+suiteName},null,2));
+  process.exit(0);
+}
+if (['--compare-project','--compare-real-model'].includes(pi) && isAbsolute(suiteName ?? '') && !destination) {
   const rows=await evaluationRuns(suiteName);
-  const results=compareEvaluations(rows.filter(row=>row.suite==='project-plain'),rows.filter(row=>row.suite==='project-workflow'));
+  const suite=pi==='--compare-project'?'project':'real-model';
+  const results=compareEvaluations(rows.filter(row=>row.suite===suite+'-plain'),rows.filter(row=>row.suite===suite+'-workflow'));
   console.log(JSON.stringify(results,null,2));
   process.exit(results.every(row=>row.comparison==='comparable')?0:1);
 }

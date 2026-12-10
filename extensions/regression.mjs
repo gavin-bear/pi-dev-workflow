@@ -301,7 +301,11 @@ async function state(directory,{create=true} = {}) {
 }
 
 export async function browserOptimizations(directory) {
-  return Object.values((await state(directory)).value.entries);
+  return Object.values((await state(directory,{create:false})).value.entries).map(entry=>{
+    const runs=(entry.history ?? []).filter(row=>row.execution?.version===entry.proposedVersion);
+    return {...entry,effect:{status:runs.length?'observed':'unknown',runs:runs.length,
+      passed:runs.filter(row=>row.execution.ok===true).length,benefit:'unknown'}};
+  });
 }
 
 async function candidateInputs(folder,entry) {

@@ -1,6 +1,6 @@
-# 1.8.0 第三方依赖、版本锁与完整 Skill 清单
+# 1.9.0 第三方依赖、版本锁与完整 Skill 清单
 
-运行时与评测主流程为 Node 22.19.0+、Git 和 Pi 的原生 Model Registry / SDK，无新增必装 JavaScript 依赖。实际验收 Node 24.13.0、Pi 1.8.0、Apple Git 2.50.1。Playwright 与 Herdr 分别按下表选装。项目浏览器复跑使用 [Playwright Cart](https://github.com/radekBednarik/playwright-cart/tree/256d7799cd7be04d6ec7aefd0f608c9bc692e855) 的固定 MIT 提交及原有测试，项目源码与浏览器本体均不随插件分发。
+运行时与评测主流程为 Node 22.19.0+、Git 和 Pi 的原生 Model Registry / SDK，无新增必装 JavaScript 依赖。1.9.0 验收环境见 [验收记录](VALIDATION.md)。Playwright 与 Herdr 分别按下表选装。受管动态开发服务另需系统 `lsof` 和 `ps` 证明本机监听归属。项目浏览器复跑使用 [Playwright Cart](https://github.com/radekBednarik/playwright-cart/tree/256d7799cd7be04d6ec7aefd0f608c9bc692e855) 的固定 MIT 提交及原有测试，项目源码与浏览器本体均不随插件分发。
 
 | 工具 | 来源及固定版本 | 完整性 | 安装与验证 |
 | --- | --- | --- | --- |

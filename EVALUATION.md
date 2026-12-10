@@ -1,4 +1,4 @@
-# Pi Dev Workflow 1.7.1 评测
+# Pi Dev Workflow 1.9.0 评测
 
 在信任的项目中用 /eval list 查看套件。先后运行 /eval run pair-single、/eval run pair-swarm、/eval compare pair-single pair-swarm。Pi 路径不在 PATH 时，设 PI_DEV_WORKFLOW_PI 为绝对路径。也可在解压目录直接运行。
 
@@ -98,6 +98,24 @@ node scripts/test-regression.mjs /路径/pi /路径/playwright-cart \
 
 外部模型实测需要明确批准 Provider、Model ID、角色、可发送文件和数据、单次及总预算。固定 Git 基线、验收条件和行为门禁后，Plain Pi 与 Workflow 使用相同任务说明独立执行，保留失败、暂停和中断。外部模型不使用确定性夹具的参考修改。
 
-## 真实模型对照准备
+## 1.9.0 真实模型对照
 
-先在 Pi 中查看 `/models-health` 的原生注册与模型范围。外部评测须另行确认可发送的数据范围、Provider/模型、角色、总费用上限及停止条件。授权后固定任务目标、Git 基线、允许修改文件与项目原有行为门禁；Plain Pi 与 Workflow 共用同一合同和可实际使用的工具范围。真实模型输入仅包含任务与获准上下文。保留成功、失败、取消、中断和预算事件。1.8.0 的公开项目数据使用本地确定性 Provider，费用和收益不作为真实语义模型结果。
+先在可信 Git 项目的 Pi 会话查看 `/models-health`。将允许的 Provider 加入工作流的 `allowProviders`，再准备 JSON 合同。
+
+```json
+{
+  "id": "caption-change",
+  "baseline": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "objective": "Update the button caption to Save Preferences",
+  "files": ["src/Caption.jsx"],
+  "gates": [{"name": "Behavior", "argv": ["/absolute/path/to/node", "tests/caption.mjs"]}],
+  "gateInputs": [],
+  "model": "provider/model-id",
+  "thinking": "off",
+  "budget": {"usdPerArm": 5, "requestsPerArm": 12, "durationMsPerArm": 240000}
+}
+```
+
+`node scripts/evaluate.mjs --real-model /absolute/contract.json` 离线校验合同。`/eval real-model /absolute/contract.json` 在 Pi 内复核实际模型、发送范围和费用。逐次批准后才使用原生认证发起请求。每组在独立的同基线 Git 副本运行，共用正式行为门禁。第一组是带精确文件工具的普通 Pi SDK Agent，第二组是现有 Single Workflow。合同拒绝参考答案字段、显式门禁文件、常见测试和依赖配置进入模型的写入范围。费用在每组最大请求数下保守预留，缺失成本保留 `unknown`。
+
+`/eval report` 查看原始样本摘要，`/eval compare real-model-plain real-model-workflow` 对照。离线复核可用 `node scripts/evaluate.mjs --compare-real-model /absolute/evaluations`。普通组行为通过与 Workflow accepted 独立计量。运行默认记录统计与脱敏诊断，模型原始提示、响应与认证数据不作为评测日志。真实模型请求仍需获得实际许可。公开项目的确定性回放保持原命令和独立测量类型。

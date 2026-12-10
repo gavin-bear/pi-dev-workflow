@@ -92,3 +92,16 @@ export function workflowObservation(task,live=false) {
         row.workerState ?? row.executionState ?? 'unknown',failure:row.failure})),
     intervention:'/dev-state --audit · /dev-pause · /dev-resume · /dev-abandon'};
 }
+
+export function workflowNotice(workflow) {
+  if (!workflow?.taskId) return undefined;
+  if (workflow.state==='waiting-approval' && workflow.observation==='live' && workflow.awaitingApproval?.time) {
+    return {kind:'approval',stamp:workflow.awaitingApproval.time,text:'等待原会话审批'};
+  }
+  if (workflow.state==='stop-unconfirmed') return {kind:'stop',text:'任务停止未确认'};
+  if (workflow.state==='paused' && workflow.reason==='budget') return {kind:'budget',text:'任务因预算暂停'};
+  if (workflow.state==='paused' && ['environment','timeout','review-incomplete','invalid-evidence'].includes(workflow.reason)) {
+    return {kind:'failure',stamp:workflow.reason,text:'任务执行遇到问题并暂停'};
+  }
+  if (workflow.accepted===true && workflow.state==='accepted') return {kind:'accepted',text:'任务已验收'};
+}

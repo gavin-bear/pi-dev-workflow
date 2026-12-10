@@ -150,7 +150,7 @@ export function normalizeRun(row, fileId=row?.id) {
     metricIssues.add('contradictory-first-verification-pass');
   }
   if (observed==='invalid') issues.push('invalid-acceptance-evidence');
-  if (row?.measurement===projectMeasurement && status==='completed' && observed===true &&
+  if (projectMeasurements.has(row?.measurement) && status==='completed' && observed===true &&
       (projectBehavior(row)!==true || !sameRevision(row.taskEvidence.acceptance,row.commonRevision))) {
     issues.push('workflow-common-gate-mismatch');
   }
@@ -181,6 +181,7 @@ export async function evaluationRuns(directory) {
 const declaredPairs = new Map([
   ['feature-plain/feature-workflow',['harness']],
   ['project-plain/project-workflow',['harness']],
+  ['real-model-plain/real-model-workflow',['harness']],
   ['debug-ponytail-off/debug-ponytail-on',['ponytail']],
   ['debug-skill-off/debug-skill-on',['skill']],
   ['pair-single/pair-swarm',['schedule']],
@@ -193,11 +194,13 @@ const observed = (row,fields)=>[...new Set(records(row?.modelRecords).map(call=>
   JSON.stringify(fields.map(field=>call[field]??unknown))))].sort();
 
 const projectMeasurement='project-deterministic-provider';
+export const realModelMeasurement='project-real-model';
+const projectMeasurements=new Set([projectMeasurement,realModelMeasurement]);
 
 function projectBehavior(row) {
   const expected=row.experiment?.runtime?.projectGates;
   const observed=row.commonGates;
-  if (row.measurement!==projectMeasurement || row.runnerStatus!=='completed' ||
+  if (!projectMeasurements.has(row.measurement) || row.runnerStatus!=='completed' ||
       !commitId.test(row.commonRevision?.commit ?? '') || !sha256.test(row.commonRevision?.diffHash ?? '') ||
       !Array.isArray(expected) || !expected.length || !Array.isArray(observed) || !observed.length ||
       observed.length>expected.length || !observed.every((gate,index)=>gate?.name===expected[index] &&
@@ -248,12 +251,14 @@ function targetObserved(arms,field) {
       calls.every(call=>call.ponytail?.level==='off'));
   });
   if (field==='harness') return completed.flat().every(row=>{
-    if (['project-plain','project-workflow'].includes(row.suite)) {
+    if (projectMeasurements.has(row.measurement)) {
       const {provider,models,thinking}=row.experiment;
       const calls=records(row.modelRecords).filter(call=>call.requestCount>0);
+      const expectedSuite=row.measurement===realModelMeasurement?'real-model-':'project-';
+      if (row.suite!==expectedSuite+row.experiment.harness) return false;
       return typeof projectBehavior(row)==='boolean' && calls.length>0 && calls.every(call=>
         call.provider===provider && models?.includes(call.provider+'/'+call.modelId) && call.thinking===thinking) &&
-        (row.suite==='project-plain' ? row.experiment.harness==='plain' && !row.taskEvidence && row.resultScope==='behavior gate only' :
+        (row.experiment.harness==='plain' ? !row.taskEvidence && row.resultScope==='behavior gate only' :
           row.experiment.harness==='workflow' && !!row.taskEvidence &&
           (row.metrics.accepted!==true || projectBehavior(row)===true && sameRevision(row.taskEvidence.acceptance,row.commonRevision)));
     }
@@ -309,7 +314,7 @@ export function compareEvaluations(left,right) {
       if (!targetObserved(arms,field)) issues.add('unobserved-target:'+field);
     }
     const sample=all.find(row=>row.scenario===scenario);
-    const project=sample?.measurement===projectMeasurement;
+    const project=projectMeasurements.has(sample?.measurement);
     return {scenario,baseline:sample?.baseline,measurement:sample?.measurement,targets:targets??[],issues:[...issues],
       comparison:issues.size?'incomparable':'comparable',arms:arms.map(rows=>{
         const duplicated=row=>counts.get(row.id)>1 || taskCounts.get(taskIdentity(row))>1;

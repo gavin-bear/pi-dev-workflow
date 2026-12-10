@@ -2,6 +2,8 @@
 
 本表补充 [2.0 的 44 项合同](ACCEPTANCE-2.0.md)，不取代它。保护单位是最新 1.8.0 的行为，不是单个提交、旧实现或已被后续提交取消的交互。下表状态仅指**基线**；1.9.0 终验必须在最终交付提交重新取证。
 
+1.9.0 升级提交的变更、复验结果和待补场景见 [1.9.0 交付复验](#190-交付复验)。
+
 ## 固定基线
 
 - GitHub `origin`：`https://github.com/gavin-bear/pi-dev-workflow.git`。检查时默认分支 `master`，远端 `refs/heads/master` 和本地 `master` 均为 `e07c9e16b4072b410d68255b1583dfd94a5925a4`，分歧 `0 / 0`。仓库非浅克隆，检查时无工作区修改。另有 `origin/main` 初始提交，不是发布分支。
@@ -64,7 +66,7 @@
 | RW-27 | `e07c9e1` | 文件低摩擦与模型、资源授权曾绑定 | 单独审批 Provider/资源上限 | 当前会话 Provider 可用；新 Provider 或资源上调仍须授权；拒绝不发请求；旧授权记录可读取 | runtime/core | AR 预算上调与 Provider 切换；WF Provider 策略 | 拒绝新 Provider 时不发请求，同意后复用授权 | 保留（确定性 Provider） | B1、B5 |
 | RW-28 | `e07c9e1` | unknown | 确认区域固定为卡片右下角 | 左拒绝、右确认；不依赖 Tailwind 对齐类的隐式构建结果；非工作流 UI 不变 | Pi Web 补丁 | 补丁 `e2e/extension-dialog.mjs` 与布局实现 | 独立构建后浏览器验证实际位置、顺序、窄屏和截图 | 待核验（真实 Web） | B3 只验证补丁/解析；B4 待补 |
 
-## 当前证据与门禁
+## S0 基线证据与门禁
 
 | 证据 | 重现命令与状态 |
 |---|---|
@@ -75,4 +77,21 @@
 | B5 S0 macOS 复跑（RW-09） | Darwin arm64、Node `v26.13.1`、npm `11.20.0`。基线执行 `npm test` 为 **342 通过、1 失败**；沙箱外单独复现后，定位到 `SIGTERM` 发送成功、复查进程组时 `kill(-pgid, 0)` 返回 `EPERM`。修复后通过 `ps` 继续核验进程组，仅在没有存活成员时确认停止，实际发信号的错误仍会阻止确认。沙箱外 `npm test` 为 **343 通过、0 失败/取消/跳过**，沿用原测试断言。补齐 RW-22、RW-23、RW-27 后再次执行，**345 通过、0 失败/取消/跳过**。 |
 | B6 S0 离线 Pi RPC | 使用临时安装的 `@earendil-works/pi-coding-agent@1.8.0` Node CLI 运行 `PI_DEV_TEST_RPC_LOG=<绝对路径> node scripts/test-pi-rpc.mjs <Pi Node CLI 绝对路径>`，退出 `0`。覆盖 Guided 拒绝与重启恢复、脏工作区、包装门禁拒绝与指纹变化、高风险缺门禁拦截和补门禁后恢复、隔离任务及独立审查。官方 macOS 单文件版在 `/eval run pair-single` 等待 RPC 响应超时，该发行形态待复验。本次使用确定性 Provider，外部模型和真实界面验收待补。 |
 
-S0 剩余验收包括真实 Pi Web 构建与浏览器交互、窄屏布局、实际 TUI 和完整宿主模式矩阵。继续维护 [合同 A](ACCEPTANCE-2.0.md) 的 44 个编号，1.9.0 签署时须用对应交付版本重新取证。升级与回退、外部真实模型、真实项目及 1.9.0 新功能尚未验收。S0 通过后再进入 S1。后续阶段复跑受影响的 RW，发现回归先修复。
+S0 结束时，真实 Pi Web、窄屏布局、实际 TUI、完整宿主模式矩阵、升级与回退，以及 1.9.0 新功能尚待取证。以下交付记录补充后续复验结果。
+
+## 1.9.0 交付复验
+
+2026-12-10 从 `e3c8518` 增量升级至 `c6533425a4cd30eb9e2f2bc0ccb964b82158483e`。该提交保留了原 28 项回归合同和基线的 345 项测试。工作区和解压后的 1.9.0 安装包均通过 **351 项测试，0 项失败、取消或跳过**。本节所列原始记录收录于 `pi-dev-workflow-1.9.0-evidence.zip`，其中 `source-sha256.txt` 对应原交付包文件。安装包的文件哈希校验、1.8.0 → 1.9.0 更新、故障恢复与回退均通过。见 `logs/package-sources.log`、`logs/package-npm-test.log` 和 `logs/deploy-package.log`。
+
+| 合同 | 本次变化 | 实证与边界 |
+|---|---|---|
+| RW-07、RW-16、RW-20、RW-28 | 修复模型卡插入后当前阶段明细提前折叠、完成时覆盖手动展开，以及错误提示将确认按钮挤离右下角。 | 固定版本 Pi Web 生产构建后，在真实 Chrome 的 1280px 和 390px 下验证实时明细、完成后展开、模型输入输出默认折叠、批准与拒绝及确认卡刷新回看。两种宽度均核对错误提示出现后左拒绝、右确认。脱敏与长度上限由现有自动化覆盖。见 `web/e2e.log` 和 `web/screenshots/`。 |
+| RW-05、RW-14～RW-17 | 复验确认、业务回复、恢复入口与原生终端回退。 | 浏览器扩展夹具验证具体业务回复、刷新后的历史批准状态，以及恢复命令携带完整任务 ID。Pi 1.8.0 Node CLI 的离线 RPC 覆盖 Auto、Guided、Manual 与重启恢复。真实 Pi TUI 中按 Escape 拒绝后仍停在需求阶段，工作树干净。见 `web/e2e.log`、`logs/pi-rpc-final.log` 和 `tui/result.json`。 |
+| RW-08、RW-09 | 新增受管动态浏览器服务。启动前绑定配置与版本，确认监听归属和实际就绪，退出时只清理本次任务启动的服务。 | 本地进程测试验证取消清理、配置变更拒绝和保留占用端口的其他服务。真实 React 页面分别用 Playwright CLI 探索和 Playwright Test 验收，人工修正后从 1 项失败变为 1 项通过。见 `logs/npm-test.log` 和 `dynamic/`。 |
+| RW-25、RW-26 | 普通输入变化继续重绑证据指纹。门禁定义、执行器或识别出的启动配置变化时重新确认。 | 测试保留项目内常规 `npm test` 的免询行为，并验证修改 `package.json` 更换脚本后拒绝授权时不会执行新脚本。离线 RPC 复验包装命令拒绝、高风险写入门禁与独立审查。见 `logs/npm-test.log` 和 `logs/pi-rpc-final.jsonl`。 |
+| RW-13、RW-27 | `/eval real-model` 锁定模型、Thinking、数据范围和两组预算。评测组共用行为门禁，真实评测记录和确定性回放独立留证。 | 自动化验证拒绝授权或批准后门禁输入变化时请求数为零，并验证共用门禁和未知费用。本轮没有调用外部模型。见 `logs/npm-test.log`。 |
+| RW-06 | `/dev-observe --notices` 增加只读状态提示。 | 自动化验证过期审批不会显示为当前待处理。Herdr 0.9.5 实测两个 Workspace 和 Pane 的匹配，以及断线后回退。见 `logs/npm-test.log` 和 `herdr/`。 |
+
+优化预览新增浏览器候选的实际复查统计。公开项目已验证候选评测、人工批准、复查、失效和回滚，收益仍为 `unknown`。Python 非浏览器候选有本地正反例，状态为 `operator-proposed`，尚未获准复用。见 `optimization-final/receipt.json` 和 `nonbrowser/candidate.json`。
+
+仍待补齐的宿主场景包括真实 Pi Web 首条 `/dev` 的会话留存完整链路、等待确认或运行门禁时从 Web 停止整任务、浏览器过期恢复卡片，以及官方 macOS 单文件版的 RPC 复验。Web 本轮使用上游扩展夹具。仓库自动化覆盖取消传播和过期卡片拒绝，离线 RPC 覆盖重启恢复。真实外部模型和用户项目仍需单独验收。完整环境、安装与优化证据见 [验收记录](VALIDATION.md)。发布边界见 [2.0 需求追踪](ACCEPTANCE-2.0.md)。

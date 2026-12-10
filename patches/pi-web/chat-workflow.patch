@@ -383,14 +383,17 @@ index 00000000..ee06ff59
 +  );
 +}
 diff --git a/e2e/extension-dialog.mjs b/e2e/extension-dialog.mjs
-index a0476487..4c1d314d 100644
+index a0476487..2e40e23f 100644
 --- a/e2e/extension-dialog.mjs
 +++ b/e2e/extension-dialog.mjs
-@@ -2,10 +2,28 @@ import assert from "node:assert/strict";
+@@ -2,10 +2,31 @@ import assert from "node:assert/strict";
  import { join } from "node:path";
 
  export const extensionSource = `export default function (pi) {
 +  pi.registerCommand("dev-resume", { handler: async (args, ctx) => ctx.ui.notify("E2E resume: " + args) });
++  for (const name of ["dev", "dev-state", "dev-progress", "dev-swarm", "dev-custom"]) {
++    pi.registerCommand(name, { description: "Palette fixture", handler: async (_args, ctx) => ctx.ui.notify("Palette executed: " + name) });
++  }
    pi.registerCommand("e2e-dialog", {
      handler: async (mode, ctx) => {
        let result;
@@ -416,11 +419,26 @@ index a0476487..4c1d314d 100644
          await ctx.ui.select("E2E timeout", ["Wait"], { timeout: 4000 });
          result = await ctx.ui.input("E2E after timeout");
        } else if (mode === "select") {
-@@ -100,6 +118,75 @@ export async function checkExtensionDialogs(page, artifacts, width) {
+@@ -100,6 +121,90 @@ export async function checkExtensionDialogs(page, artifacts, width) {
    };
 
    try {
 +    const workflowComposer = page.locator("textarea").last();
++    for (const query of ["/", "/dev"]) {
++      await workflowComposer.fill(query);
++      await page.getByRole("button", { name: /^\/dev-state(?:\s|$)/ }).waitFor();
++      await page.getByRole("button", { name: /^\/dev-custom(?:\s|$)/ }).waitFor();
++      assert.equal(await page.getByRole("button", { name: /^\/dev-progress(?:\s|$)/ }).count(), 0);
++      assert.equal(await page.getByRole("button", { name: /^\/dev-swarm(?:\s|$)/ }).count(), 0);
++    }
++    await workflowComposer.fill("/dev-prog");
++    await page.getByRole("button", { name: /^\/dev-progress(?:\s|$)/ }).click();
++    assert.equal(await workflowComposer.inputValue(), "/dev-progress ");
++    await page.getByRole("button", { name: "Send", exact: true }).click();
++    await page.getByText("Palette executed: dev-progress", { exact: true }).last().waitFor();
++    await page.getByRole("button", { name: "Stop agent", exact: true }).waitFor({ state: "hidden" });
++    console.log(`PASS: ${width}px workflow slash shortcuts keep advanced commands searchable and executable`);
++
 +    for (const [mode, title, answer, button] of [
 +      ["workflow-confirm", "E2E 执行门禁", "确认", true],
 +      ["workflow-reject", "E2E 拒绝门禁", "拒绝", true],
@@ -680,3 +698,34 @@ index 0000000..665ca65
 +    return { value };
 +  }
 +}
+diff --git a/lib/composer-slash-commands.ts b/lib/composer-slash-commands.ts
+index e07c1058..b7f2eda7 100644
+--- a/lib/composer-slash-commands.ts
++++ b/lib/composer-slash-commands.ts
+@@ -103,6 +103,13 @@ export function getSlashDescription(command: SlashCommandPaletteItem, t: Transla
+   return command.source === "builtin" ? t(command.description) : command.description ?? "";
+ }
+
++// Keep manual stages and project maintenance discoverable through a targeted search.
++const WORKFLOW_COMMANDS_ON_SEARCH = new Set([
++  "dev-abandon", "dev-advance", "dev-agent-review", "dev-attribution", "dev-candidate",
++  "dev-correction", "dev-debt", "dev-observe", "dev-ponytail", "dev-progress",
++  "dev-run", "dev-swarm",
++]);
++
+ /**
+  * The palette's matches for a lower-cased query. pi's TUI matches names only;
+  * the palette searches descriptions too, but only when no name matches, so
+@@ -113,7 +120,11 @@ export function filterSlashCommands(
+   query: string,
+   t: Translate,
+ ): SlashCommandPaletteItem[] {
+-  const ranked = commands.map((command) => ({ command, rank: slashMatchRank(command, query) }));
++  const browseWorkflow = query === "" || query === "dev";
++  const candidates = browseWorkflow
++    ? commands.filter(command => command.source !== "extension" || !WORKFLOW_COMMANDS_ON_SEARCH.has(command.name))
++    : commands;
++  const ranked = candidates.map((command) => ({ command, rank: slashMatchRank(command, query) }));
+   const byName = ranked.filter(({ rank }) => rank < 3);
+   const matches = byName.length > 0
+     ? byName

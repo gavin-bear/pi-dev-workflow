@@ -283,6 +283,45 @@ test('Ponytail audit needs explicit scope and approval and uses read-only projec
   assert.equal((await h.tool('bash', { command: 'true' }))?.block, true);
 });
 
+test('受管会话的线索列表分页，并在工作流结束后拒绝返回授权中的历史', async t => {
+  const h = await harness(t);
+  await h.configure({});
+  await mkdir(join(h.cwd, 'src'));
+  await writeFile(join(h.cwd, 'src', 'first.txt'), 'reference');
+  await writeFile(join(h.cwd, 'src', 'second.txt'), 'reference');
+  await writeFile(join(h.cwd, 'src', '.env'), 'fixture');
+  h.git('add', 'src/first.txt');
+  h.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'record reference');
+  await h.run('dev-ponytail', 'audit src');
+
+  h.ctx.ui.confirm = async () => assert.fail('列表分页和保护路径应在确认前判断');
+  const parse = result => JSON.parse(result.content[0].text);
+  const first = parse(await h.clues({ action: 'list', limit: 1 }));
+  assert.deepEqual(first.rows, [{ path: 'src/first.txt' }]);
+  assert.ok(Number.isInteger(first.nextOffset));
+  assert.deepEqual(parse(await h.clues({ action: 'list', limit: 1, offset: first.nextOffset })), {
+    rows: [{ path: 'src/second.txt' }], nextOffset: null
+  });
+  assert.equal((await h.clues({ action: 'history', path: 'src/.env' })).details.failure, 'permission');
+
+  const history = () => h.clues({ action: 'history', path: 'src/first.txt' });
+  h.ctx.ui.confirm = async (title, path) => {
+    assert.equal(title, '允许查询本地 Git 历史？');
+    assert.equal(path, 'src/first.txt');
+    return false;
+  };
+  assert.equal((await history()).details.failure, 'permission');
+  h.ctx.ui.confirm = async () => true;
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: h.cwd, encoding: 'utf8' }).trim();
+  const { rows, nextOffset } = parse(await history());
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].split(' ')[0], commit);
+  assert.equal(nextOffset, null);
+
+  h.ctx.ui.confirm = async () => { await h.settle(); return true; };
+  await assert.rejects(history(), /工作流会话或项目信任已变化/);
+});
+
 test('a native Ponytail command or globally visible duplicate Skill blocks managed main-session injection', async t => {
   const h = await harness(t);
   await h.configure({});

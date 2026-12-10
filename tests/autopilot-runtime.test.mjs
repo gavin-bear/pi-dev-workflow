@@ -253,6 +253,36 @@ test('phase generator returns actual structured response and records native mode
   assert.equal(task.budget.inputTokens, 10);
 });
 
+test('切换到新 Provider 时拒绝不发请求，同意后复用授权', async t => {
+  const { cwd, baseline } = await repo(t);
+  const other = { ...model, provider: 'other-fixture' };
+  const task = createTask({ taskText: 'Change label', runMode: 'auto' }, { kind: 'feature' }, baseline);
+  const requests = [];
+  const confirmations = [];
+  let approved = false;
+  const io = await createAutopilotIO({ task, cwd, config: { allowProviders: [model.provider, other.provider] },
+    gates: [], save: async () => {}, Agent: fixtureAgent(() => ({ scope: 'Label', criteria: ['Changed'] })),
+    ctx: { model, modelRegistry: { getAvailable: () => [model, other], streamSimple: selected => { requests.push(selected.provider); return {}; } } },
+    confirm: async (kind, detail) => { confirmations.push({ kind, detail }); return approved; } });
+  await io.generate('requirements');
+  assert.deepEqual(confirmations, []);
+  const previous = task.authorization;
+
+  task.options.model = 'other-fixture/local';
+  await assert.rejects(io.generate('requirements'), { code: 'permission' });
+  assert.deepEqual(requests, [model.provider]);
+  assert.equal(task.authorization, previous);
+
+  approved = true;
+  await io.generate('requirements');
+  await io.generate('requirements');
+  assert.deepEqual(requests, [model.provider, other.provider, other.provider]);
+  assert.deepEqual(task.authorization.approvedProviders, [model.provider, other.provider]);
+  assert.deepEqual(confirmations, Array.from({ length: 2 }, () => ({
+    kind: 'scope', detail: { provider: other.provider, model: task.options.model }
+  })));
+});
+
 test('phase agents can find project clues without granting read evidence or write access', async t => {
   const { cwd, baseline } = await repo(t, ['library.txt', '.env', 'settings.txt']);
   await writeFile(join(cwd, 'settings.txt'), 'original\npassword = synthetic-test-secret\n');

@@ -13,8 +13,12 @@ function sendGroup(pid, signal) {
 }
 
 async function groupAlive(pid) {
-  if (!sendGroup(pid, 0)) return false;
-  // 容器里的 PID 1 可能不回收孤儿僵尸；它们不再执行，也不能接收信号。
+  try { if (!sendGroup(pid, 0)) return false; }
+  catch (error) {
+    // macOS may report EPERM while a process group contains only zombies.
+    if (error.code !== 'EPERM') throw error;
+  }
+  // Zombies cannot run or receive signals, even if their process group still exists.
   const { stdout } = await exec('ps', ['-A', '-o', 'pgid=,stat='], {timeout:1000, maxBuffer:4*1024*1024});
   return stdout.split('\n').some(line => {
     const [group, state] = line.trim().split(/\s+/);

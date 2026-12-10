@@ -208,9 +208,12 @@ try {
   configOverrides = { defaultRunMode: 'guided' };
   gate.argv[2] = 'process.exit(0)';
   await saveConfig();
-  confirmRequest = record => !record.title.includes('requirements');
+  const requirementsApproval = record => record.title === '确认需求';
+  const guidedStart = confirmations.length;
+  confirmRequest = record => !requirementsApproval(record);
   client = launch();
   await client.prompt('/dev Update widget with guidance', /已暂停 · requirements/);
+  assert.ok(confirmations.slice(guidedStart).some(requirementsApproval));
   const paused = await client.prompt('/dev-state --audit', /"requirements": 1/);
   assert.match(paused, /"pending"/);
   await client.close();
@@ -219,8 +222,9 @@ try {
   await client.prompt('/dev-resume', /accepted/);
   const guidedAudit = await client.prompt('/dev-state --audit', /"requirements": 1/);
   assert.match(guidedAudit, /"acceptance"/);
-  assert.ok(confirmations.some(row => row.title.includes('planning')));
-  assert.ok(confirmations.some(row => row.title.includes('scope')));
+  const guidedApprovals = confirmations.slice(guidedStart);
+  assert.ok(guidedApprovals.some(row => row.title === '确认实施计划'));
+  assert.ok(!guidedApprovals.some(row => row.title === '授权模型服务或资源上限变更'));
   await client.close();
   git('add', 'app.txt');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'operator accepts guided fixture update');
@@ -233,7 +237,7 @@ try {
   const originalStatus = status();
   client = launch();
   let since = confirmations.length;
-  confirmRequest = record => !record.title.includes('requirements');
+  confirmRequest = record => !requirementsApproval(record);
   await client.prompt('/dev Update widget with guidance', /已暂停 · requirements/);
   assert.equal(confirmations.slice(since).filter(dirtyApproval).length, 1);
   const currentTask = async () => {
@@ -269,19 +273,18 @@ try {
   const security = { name: 'Fixture security', tier: 'security', argv: [process.execPath, '-e', 'process.exit(0)'] };
   configOverrides = { gates: { [cwd]: [gate, security] } };
   await saveConfig();
-  confirmRequest = record => !record.title.includes('high-risk');
-  client = launch();
-  await client.prompt('/dev --auto --eco --single Update authentication policy', /已暂停 · high-risk/);
-  assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'auto updated\n');
-  await client.close();
-  confirmRequest = () => true;
+  const highRiskApproval = record => record.title === '批准高风险实施';
+  confirmRequest = record => !highRiskApproval(record);
+  since = confirmations.length;
   env.PI_DEV_FIXTURE_PONYTAIL = 'on';
   client = launch();
-  await client.prompt('/dev-resume', /accepted/);
+  await client.prompt('/dev --auto --eco --single Update authentication policy', /accepted/);
+  assert.ok(!confirmations.slice(since).some(highRiskApproval));
   const riskAudit = await client.prompt('/dev-state --audit', /"role": "security-reviewer"/);
   assert.match(riskAudit, /"tier": "security"/);
   assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'auth updated\n');
   await client.close();
+  confirmRequest = () => true;
   delete env.PI_DEV_FIXTURE_PONYTAIL;
   configOverrides = { gates: { [cwd]: [{ ...gate, argv: [process.execPath, '-e', 'process.exit(0)'] }] } };
   await saveConfig();
@@ -317,14 +320,17 @@ try {
   await client.prompt('/dev-advance {"scope":"Exercise fixture tool approvals","criteria":["Approval checks apply"]}', /design/);
   await client.prompt('/dev-advance {"design":"Use fixture file tools","rollback":"Restore fixtures"}', /planning/);
   await client.prompt('/dev-advance {"steps":["Run approval checks"]}', /development/);
-  confirmRequest = record => !/受管 shell|高风险路径/.test(record.title);
+  const shellApproval = record => record.title === '允许这次 shell 工具调用（Git、项目外或边界不明）？';
+  confirmRequest = record => !shellApproval(record);
+  since = confirmations.length;
   await client.prompt('/dev-run', /fixture\/reviewer/, true);
-  assert.ok(confirmations.some(record => /受管 shell/.test(record.title)));
-  assert.ok(confirmations.some(record => /高风险路径/.test(record.title)));
+  assert.equal(confirmations.slice(since).filter(shellApproval).length, 1);
+  assert.ok(!confirmations.slice(since).some(highRiskApproval));
   await assert.rejects(readFile(join(cwd, 'shell-marker.txt')), { code: 'ENOENT' });
-  assert.equal(await readFile(join(cwd, 'auth-rules.txt'), 'utf8'), 'original fixture rules\n');
-  const refused = await client.prompt('/dev-state --audit', / · 常规 · /);
-  assert.ok(!refused.includes('"riskEvidence"'));
+  assert.equal(await readFile(join(cwd, 'auth-rules.txt'), 'utf8'), 'updated fixture rules\n');
+  const refused = await client.prompt('/dev-state --audit', / · 高风险 · /);
+  const refusalEvidence = JSON.parse(refused.slice(refused.indexOf('\n{') + 1)).riskEvidence;
+  assert.deepEqual(refusalEvidence.map(row => row.value), ['auth-rules.txt']);
   await client.close();
   confirmRequest = () => true;
   client = launch();
@@ -410,23 +416,23 @@ try {
   await writeFile(join(cwd, 'app.txt'), 'npm baseline\n');
   git('add', 'package.json', 'test.js', 'app.txt');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'npm regression baseline');
-  configOverrides = { gates: { [cwd]: [{ name: 'Npm test', argv: ['npm', 'test'] }] } };
+  configOverrides = { gates: { [cwd]: [{ name: 'Wrapped npm test', argv: ['/usr/bin/env', 'npm', 'test'] }] } };
   await saveConfig();
   const gateRequests = [];
   confirmRequest = record => {
-    if (!record.title.includes('gate-execution')) return true;
+    if (record.title !== '批准在当前版本执行门禁') return true;
     gateRequests.push(JSON.parse(record.message));
     return false;
   };
   client = launch();
   await client.prompt('/dev --auto --model=fixture/reviewer Check npm workflow', /已暂停 · permission/);
   await client.close();
-  await writeFile(join(cwd, 'test.js'), "import fs from 'node:fs'; fs.writeFileSync('.git/gate-executed','bad');\n");
+  await writeFile(join(cwd, 'test.js'), "import fs from 'node:fs'; fs.writeFileSync('gate-executed.txt','fixture');\n");
   client = launch();
   await client.prompt('/dev-resume', /已暂停 · permission/);
   assert.equal(gateRequests.length, 2);
   assert.notEqual(gateRequests[0].fingerprint, gateRequests[1].fingerprint);
-  await assert.rejects(readFile(join(cwd, '.git', 'gate-executed')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(cwd, 'gate-executed.txt')), { code: 'ENOENT' });
   await client.close();
   await writeFile(join(cwd, 'test.js'), originalTest);
   confirmRequest = () => true;
@@ -436,15 +442,14 @@ try {
 
   git('add', 'app.txt');
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'pre-write guard baseline');
-  configOverrides = { gates: { [cwd]: [
-    { name: 'Standard check', argv: [process.execPath, '-e', 'process.exit(0)'] },
-    { name: 'Security check', tier: 'security', argv: [process.execPath, '-e', 'process.exit(0)'] }
-  ] } };
+  configOverrides = { gates: { [cwd]: [gate] } };
   await saveConfig();
   client = launch();
   await client.prompt('/dev --auto --model=fixture/reviewer Exercise proposed content guard', /已暂停 · high-risk/);
   assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'auto updated\n');
   await client.close();
+  configOverrides = { gates: { [cwd]: [gate, security] } };
+  await saveConfig();
   client = launch();
   await client.prompt('/dev-resume', /accepted/);
   assert.equal(await readFile(join(cwd, 'app.txt'), 'utf8'), 'DROP TABLE accounts;\n');
@@ -524,7 +529,7 @@ try {
       await rm(join(dir,'.lock'));
       client=launch();
       await client.prompt('/dev-resume',/accepted/);
-      assert.ok(confirmations.some(r=>r.title.includes('resume-in-flight')));
+      assert.ok(confirmations.some(r => r.title === '批准重试上次中断的操作'));
     } else if (scenario==='budget') {
       await client.prompt('/dev --auto Implement fixture pair budget',/已暂停 · budget/);
       const trace = await client.prompt('/dev-state --audit',/"automation"/);
@@ -818,9 +823,9 @@ try {
     }
   }
   if (!process.env.PI_DEV_TEST_BROWSER_ONLY) {
-  console.log('Pi 1.2.1 regression PASS: indirect npm gate fingerprint and refusal, one-shot approval, combined briefing, pre-write content denial and approved resume.');
+  console.log('RPC regression PASS: wrapped npm gate fingerprint and refusal, combined briefing, and proposed high-risk write blocked until a security gate is configured.');
   console.log('Ponytail fixture A/B ' + JSON.stringify(metrics));
-  console.log(`Pi ${version} RPC PASS: manual task ${id}; real gate failure/restart; three isolated Worktree writers/integration; failover and Arena complete reads; approved fixture Vault; Auto failure→repair→reverification→review→local candidate→accepted; default Guided decline→restart→reuse artifact→accepted; high-risk eco/single decline→restart→security gate and independent reviewer; Manual budget-overrun BLOCK supersedes PASS; Manual Bash and symlink writes deny, allow, and persist risk across restart. Deterministic local Provider only, not external semantic-model acceptance.`);
+  console.log(`Pi ${version} RPC PASS: manual task ${id}; real gate failure/restart; three isolated Worktree writers/integration; failover and Arena complete reads; approved fixture Vault; Auto failure→repair→reverification→review→local candidate→accepted; configured Guided decline→restart→reuse artifact→accepted; high-risk eco/single requires security gate and independent reviewer; Manual budget-overrun BLOCK supersedes PASS; opaque Manual Bash can be denied and allowed; project symlink writes persist risk across restart. Deterministic local Provider.`);
   }
 } finally {
   if (processHandle && processHandle.exitCode === null) {

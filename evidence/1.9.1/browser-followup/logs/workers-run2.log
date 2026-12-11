@@ -1,0 +1,18 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+
+  assert.ok(task.swarmRuns.at(-1).worktrees.every(row=>row.criteria?.every(item=>item.status==='complete')))
+
+    at file:///Users/xiong/work.localized/owner-project/pi-dev-workflow/scripts/test-browser-workers.mjs:77:12 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: '==',
+  diff: 'simple'
+}
+
+Node.js v26.13.1

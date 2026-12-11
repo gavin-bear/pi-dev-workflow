@@ -1,0 +1,14 @@
+{
+  "officialBinary": "/private/tmp/pdw-pi-1.8.0.i4BXlg/pi/pi",
+  "piVersion": "1.8.0",
+  "binarySha256": "24b988e6dce506cffd16fe663cb737efa6b6415dbfeb82821de0179182c30b58",
+  "node": "v26.13.1",
+  "platform": "Darwin arm64",
+  "originalContracts": {
+    "M": 39,
+    "S": 5,
+    "O": 0
+  },
+  "externalModelRequests": 0,
+  "updatedDate": "2026-12-11 Asia/Shanghai"
+}

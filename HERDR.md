@@ -1,4 +1,10 @@
-# 1.9.0 可选 Herdr 观察
+# 1.9.1 可选 Herdr 观察
+
+## 1.9.1 本轮说明
+
+本轮未重跑真实Herdr上游或核实新增通知接口；只保留现有自动化退化/项目隔离/生命周期测试。不新增虚构接口、不自动审批、不把持久旧状态当实时进程。Herdr缺失不阻断普通研发。
+
+历史说明与证据等级保留如下；本轮事实以 [交付报告](evidence/1.9.1/REPORT.md) 为准。
 
 Herdr 0.9.5 的官方 Pi 集成报告实际 Pane。工作流使用官方只读 `api snapshot` 和协议 22，按规范项目路径与 Pi Agent 的前台工作目录匹配。SDK Worker 在宿主 Pi 内运行，真实 Worker 状态显示在观察结果中。 [Herdr Agents](https://herdr.dev/tui/docs/agents/) · [Socket API](https://herdr.dev/tui/docs/socket-api/) · [官方集成](https://herdr.dev/tui/docs/integrations/)
 

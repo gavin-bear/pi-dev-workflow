@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { safeNote } from './core.mjs';
-import { taskProcessScope, stopTaskScope } from './task-process.mjs';
+import { taskProcessScope, stopTaskScope, nodeScriptRuntime } from './task-process.mjs';
 import { suspectedSecret } from './reviewer.mjs';
 import { digest, readBoundedFile } from './revision.mjs';
 import { chromeIdentity, installedTree } from './regression.mjs';
@@ -59,10 +59,13 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
   let server, dynamic, directory, env, session, origin, file, servedHash, pagePath, pageHtml, opened=false, calls=0, running;
   let disposed=false, ready=false, attemptedOpen=false, refs=new Set();
   const scope = taskProcessScope();
+  const lifecycle=new AbortController();
+  const activeSignal=runSignal ? AbortSignal.any([runSignal,lifecycle.signal]) : lifecycle.signal;
+  let node;
   const call=async (args,options={})=>{
     if (digest(await explorationRuntime(runtime.chrome))!==digest(runtime)) throw new Error('Approved browser runtime changed');
     options.signal?.throwIfAborted();
-    return exec(process.execPath,[executable,'-s='+session,...args],{
+    return exec(node ??= await nodeScriptRuntime(),[executable,'-s='+session,...args],{
       cwd:directory,env,timeout:options.timeout ?? 11000,maxBuffer:96*1024,signal:options.signal
     });
   };
@@ -70,10 +73,10 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
     signal?.throwIfAborted();
     directory=await realpath(await mkdtemp(join(process.platform==='darwin'?'/tmp':tmpdir(),'pdw-ui-')));
     session='dev-'+randomUUID().slice(0,12);
-    env={HOME:directory,TMPDIR:directory,PATH:dirname(process.execPath)+':/usr/bin:/bin',XDG_CACHE_HOME:directory,
+    env={HOME:directory,TMPDIR:directory,PATH:dirname(node ??= await nodeScriptRuntime())+':/usr/bin:/bin',XDG_CACHE_HOME:directory,
       PWTEST_SOCKETS_DIR:join(directory,'s'),CI:'1',NO_UPDATE_NOTIFIER:'1',...scope.env};
     if (serverPlan) {
-      dynamic=await startBrowserServer(serverPlan,serverConfig,{home:directory,signal:runSignal??signal,observe,onUnconfirmed});
+      dynamic=await startBrowserServer(serverPlan,serverConfig,{home:directory,signal:signal ? AbortSignal.any([activeSignal,signal]) : activeSignal,observe,onUnconfirmed});
       origin=dynamic.origin;
     } else {
       server=createServer((req,res)=>{
@@ -192,17 +195,18 @@ export function createBrowserExploration({cwd,files,runtime,observe,artifacts,si
       parameters:{type:'object',properties:{action:{type:'string',enum:operations},file:{type:'string'},target:{type:'string'},
         ...(serverPlan?{route:{type:'string',enum:serverPlan.routes}}:{}),text:{type:'string'},key:{type:'string'}},required:['action'],additionalProperties:false},
       async execute(_id,input,signal) {
-        if (disposed || running || signal?.aborted || calls>=12 || !validBrowserOperation(input,files,serverPlan?.routes)) {
+        if (disposed || running || signal?.aborted || activeSignal.aborted || calls>=12 || !validBrowserOperation(input,files,serverPlan?.routes)) {
           await observe({action:'rejected',state:'permission-or-limit'});
           return reply('Browser operation refused by scope, cancellation or call limit.');
         }
         calls++;
-        const combined=signal && runSignal ? AbortSignal.any([signal,runSignal]) : signal ?? runSignal;
+        const combined=signal ? AbortSignal.any([signal,activeSignal]) : activeSignal;
         running=execute(input,combined);
         try { return await running; } finally { running=undefined; }
       }},
     async close() {
       disposed=true;
+      lifecycle.abort();
       await running?.catch(()=>{});
       if (!directory) return;
       let closed=!attemptedOpen || await call(['close'],{timeout:6000}).then(result=>!/(?:### Error|^Error:)/m.test(result.stdout),()=>false);

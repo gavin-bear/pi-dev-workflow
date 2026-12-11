@@ -1,0 +1,23 @@
+{
+  "sourceArchiveSha256": "c461a951d72f07b2b32f525286b5f382f8446011a3e914562e6d2204d87775ff",
+  "sourceSnapshotSha256": "c4f573d9078f27d2d82039277587fa2dcc3133ad077af2aad19e3d566c5874eb",
+  "archiveFiles": 154,
+  "sourceHashesVerified": true,
+  "allArchiveBytesEqualCurrentFiles": true,
+  "allExecutableTestsAndConfigurationEqualTestedPackage": true,
+  "metadataDifferencesFromTestedPackage": [
+    "README.md",
+    "evidence/1.9.1/REPORT.md",
+    "evidence/1.9.1/browser-followup/INDEPENDENT-REVIEW.md",
+    "evidence/1.9.1/browser-followup/REPORT.md",
+    "evidence/1.9.1/followup/REPORT.md",
+    "release-manifest.json",
+    "source-sha256.txt"
+  ],
+  "packageTestExit": 0,
+  "packageTests": 364,
+  "packageRWExit": 0,
+  "packageRPCExit": 0,
+  "packageDeployExit": 0,
+  "externalModelRequests": 0
+}

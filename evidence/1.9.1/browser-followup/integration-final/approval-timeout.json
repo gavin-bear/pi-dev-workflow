@@ -1,0 +1,284 @@
+{
+  "measurement": "actual-runtime-swarm-cli-deterministic-agent",
+  "externalRequests": 0,
+  "approvals": [
+    {
+      "jobId": "job0",
+      "root": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-xJwAym/trees/swarm-W39vRt/worker-1",
+      "port": 56339
+    }
+  ],
+  "maxActive": 1,
+  "executed": [],
+  "task": {
+    "schema": 1,
+    "id": "33ca79b3-aef7-4566-ab59-642ae483e4e5",
+    "phase": "development",
+    "baseline": "d3a79e9ff0a477d6211ecfc932c3ec7bd6a8e971",
+    "kind": "feature",
+    "risk": false,
+    "options": {
+      "taskText": "Update browser pages",
+      "runMode": "auto",
+      "mode": "normal"
+    },
+    "outputs": {
+      "planning": {
+        "steps": [
+          "Update scoped pages"
+        ],
+        "jobs": [
+          {
+            "jobId": "job0",
+            "objective": "Update one.html",
+            "dependencies": [],
+            "readFiles": [
+              "one.html"
+            ],
+            "writeFiles": [
+              "one.html"
+            ],
+            "createFiles": [],
+            "acceptanceCriteria": [
+              {
+                "description": "Updated content",
+                "path": "one.html",
+                "contains": "Updated one.html"
+              }
+            ],
+            "requiredCapabilities": [],
+            "estimatedBudget": 2
+          },
+          {
+            "jobId": "job1",
+            "objective": "Update two.html",
+            "dependencies": [],
+            "readFiles": [
+              "two.html"
+            ],
+            "writeFiles": [
+              "two.html"
+            ],
+            "createFiles": [],
+            "acceptanceCriteria": [
+              {
+                "description": "Updated content",
+                "path": "two.html",
+                "contains": "Updated two.html"
+              }
+            ],
+            "requiredCapabilities": [],
+            "estimatedBudget": 2
+          }
+        ]
+      }
+    },
+    "rework": 0,
+    "workRuns": 0,
+    "runs": [],
+    "events": [
+      {
+        "from": null,
+        "to": "requirements",
+        "reason": "created",
+        "time": "2026-12-11T05:06:19.858Z"
+      }
+    ],
+    "planningReads": [
+      "one.html",
+      "two.html"
+    ],
+    "automation": {},
+    "modelCalls": [
+      {
+        "modelId": "local",
+        "provider": "fixture",
+        "selectionReason": "eligible current session model",
+        "estimatedCost": null,
+        "requestCount": 0,
+        "tokenUsage": {
+          "costKnown": true,
+          "cost": 0
+        },
+        "result": "timeout",
+        "role": "worker-1",
+        "phase": "development",
+        "ponytail": {
+          "role": "implementer",
+          "level": "full"
+        },
+        "model": "fixture/local",
+        "thinking": "off",
+        "estimateUsd": null,
+        "status": "failed",
+        "started": "2026-12-11T05:06:19.940Z",
+        "settled": true,
+        "ownerPid": 2307,
+        "callId": "9d4639b9-e1c1-42f9-be29-06961f67ef52",
+        "failure": "timeout",
+        "requests": 0,
+        "toolCalls": 0,
+        "usage": {
+          "costKnown": true,
+          "cost": 0
+        },
+        "ended": "2026-12-11T05:06:21.442Z"
+      },
+      {
+        "modelId": "local",
+        "provider": "fixture",
+        "selectionReason": "eligible current session model",
+        "estimatedCost": null,
+        "requestCount": 0,
+        "tokenUsage": {
+          "costKnown": true,
+          "cost": 0
+        },
+        "result": "timeout",
+        "role": "worker-2",
+        "phase": "development",
+        "ponytail": {
+          "role": "implementer",
+          "level": "full"
+        },
+        "model": "fixture/local",
+        "thinking": "off",
+        "estimateUsd": null,
+        "status": "failed",
+        "started": "2026-12-11T05:06:19.941Z",
+        "settled": true,
+        "ownerPid": 2307,
+        "callId": "00dcaf4a-3da9-4fb8-9443-8b027929d8e6",
+        "failure": "timeout",
+        "requests": 0,
+        "toolCalls": 0,
+        "usage": {
+          "costKnown": true,
+          "cost": 0
+        },
+        "ended": "2026-12-11T05:06:21.442Z"
+      }
+    ],
+    "budget": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "estimatedUsd": 0,
+      "reportedKnownUsd": 0,
+      "unknownCostCalls": 0,
+      "toolCalls": 0
+    },
+    "context": {
+      "project": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-xJwAym/project",
+      "relevantFiles": [
+        "one.html",
+        "two.html"
+      ],
+      "knowledge": [],
+      "source": "local-git-inventory"
+    },
+    "authorization": {
+      "files": [
+        "one.html",
+        "two.html"
+      ],
+      "createFiles": [],
+      "gates": "9a0a59e47cd7fcfe0386031880e3648ecb05798ce574ee32f1c67910fa1f7969",
+      "clueReadScope": "项目内安全文件名、搜索片段；单文件 Git 历史须确认",
+      "providers": [
+        "fixture"
+      ],
+      "allowSwarm": true,
+      "integration": "review-before-merge",
+      "protectedBranches": [],
+      "signature": "6585ad34ed1dce8c62f7ada1363cc2b8d43bf8470297e48144b3790106153529",
+      "scopeSignature": "22cb909aa7011cfbddefb94e0138c287a0bb315a21f91cb24afcfbb39824d5a2",
+      "limits": {
+        "budgetUsd": null,
+        "maxParallel": 2,
+        "workerTimeoutMs": 1500
+      },
+      "gateSignature": "9a0a59e47cd7fcfe0386031880e3648ecb05798ce574ee32f1c67910fa1f7969",
+      "approvedProviders": [
+        "fixture"
+      ],
+      "initialGateInputs": {
+        "one.html": "d97939586255ae0e52d52590835b7f94f109637f87e63db6be31d34132f3d535",
+        "server.mjs": "14507af8b46c469b615a9e95e6082be3c2023e61a572ee058369406e5414efaf",
+        "two.html": "3f0d4aaf304763a3fcc9884028ef428250559e0ac35c13711e25ca86dc1e86c3"
+      },
+      "initialGateExecutables": [
+        {
+          "path": "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+          "identity": "32101d3ff94e1360db362108af5ada5a480d46ae94f7571c3496e7f5f12d5f8b"
+        }
+      ],
+      "time": "2026-12-11T05:06:19.881Z",
+      "updatedAt": "2026-12-11T05:06:19.881Z"
+    },
+    "specialtyTools": [],
+    "execution": "swarm",
+    "swarmRuns": [
+      {
+        "base": "d3a79e9ff0a477d6211ecfc932c3ec7bd6a8e971",
+        "worktrees": [
+          {
+            "jobId": "job0",
+            "dependencies": [],
+            "workerState": "cancelled",
+            "role": "worker-1",
+            "provider": "fixture",
+            "modelId": "local",
+            "thinking": "off",
+            "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-xJwAym/trees/swarm-W39vRt/worker-1",
+            "ok": false,
+            "failure": "timeout",
+            "started": true,
+            "requests": 0,
+            "toolCalls": 0,
+            "transmitted": false,
+            "usage": {
+              "costKnown": true,
+              "cost": 0
+            },
+            "startedAt": "2026-12-11T05:06:19.952Z",
+            "endedAt": "2026-12-11T05:06:21.441Z"
+          },
+          {
+            "jobId": "job1",
+            "dependencies": [],
+            "workerState": "cancelled",
+            "role": "worker-2",
+            "provider": "fixture",
+            "modelId": "local",
+            "thinking": "off",
+            "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-xJwAym/trees/swarm-W39vRt/worker-2",
+            "ok": false,
+            "failure": "timeout",
+            "started": true,
+            "requests": 0,
+            "toolCalls": 0,
+            "transmitted": false,
+            "usage": {
+              "costKnown": true,
+              "cost": 0
+            },
+            "startedAt": "2026-12-11T05:06:19.963Z",
+            "endedAt": "2026-12-11T05:06:21.441Z"
+          }
+        ],
+        "status": "timed-out",
+        "directory": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-xJwAym/trees/swarm-W39vRt",
+        "planHash": "61ee49aa36594426c4347046e49b58acf635e67d35265d7e4d319aceb7b87c91",
+        "callIds": [
+          "9d4639b9-e1c1-42f9-be29-06961f67ef52",
+          "00dcaf4a-3da9-4fb8-9443-8b027929d8e6"
+        ],
+        "mode": "swarm",
+        "integrationPolicy": "manual-merge",
+        "branch": "main",
+        "failure": "timeout"
+      }
+    ],
+    "skillUse": []
+  }
+}

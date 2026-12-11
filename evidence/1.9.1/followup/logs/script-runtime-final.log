@@ -1,0 +1,11 @@
+✔ native Node uses its own executable; compiled Pi resolves a separate validated Node (25.709333ms)
+✔ a Pi-like executable cannot masquerade as the script runtime or hang indefinitely (317.008083ms)
+✔ runtime probing reaps a candidate that ignores SIGTERM within a bounded cleanup window (8442.225375ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8818.304834

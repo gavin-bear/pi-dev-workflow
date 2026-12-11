@@ -1,4 +1,10 @@
-# Pi Dev Workflow 1.9.0 部署与使用手册
+# Pi Dev Workflow 1.9.1 部署与使用手册
+
+## 1.9.1 本轮说明
+
+官方Pi单文件可继续使用原入口。隔离 `/eval run` 脚本需要Node.js>=22.19：默认从PATH发现并验证；可设置 `PI_DEV_WORKFLOW_NODE=/绝对路径/node`。此项只为脚本评测选择运行时，不重装Pi或迁移认证；没有或无效Node会明确报错。已从官方macOS单文件实际完成完整离线RPC。
+
+历史说明与证据等级保留如下；本轮事实以 [交付报告](evidence/1.9.1/REPORT.md) 为准。
 
 macOS · 2026-12-07
 

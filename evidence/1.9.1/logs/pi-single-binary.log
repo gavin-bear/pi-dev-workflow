@@ -1,0 +1,24 @@
+node:internal/child_process:1175
+    result.error = new ErrnoException(result.error, 'spawnSync ' + options.file);
+                   ^
+
+<ref *1> Error: spawnSync /private/tmp/pdw-pi-1.8.0.i4BXlg/pi EACCES
+    at Object.spawnSync (node:internal/child_process:1175:20)
+    at spawnSync (node:child_process:976:24)
+    at execFileSync (node:child_process:1019:15)
+    at file:///Users/xiong/work.localized/owner-project/pi-dev-workflow/scripts/test-pi-rpc.mjs:38:19 {
+  errno: -13,
+  code: 'EACCES',
+  syscall: 'spawnSync /private/tmp/pdw-pi-1.8.0.i4BXlg/pi',
+  path: '/private/tmp/pdw-pi-1.8.0.i4BXlg/pi',
+  spawnargs: [ '--version' ],
+  error: [Circular *1],
+  status: null,
+  signal: null,
+  output: null,
+  pid: 0,
+  stdout: undefined,
+  stderr: undefined
+}
+
+Node.js v26.13.1

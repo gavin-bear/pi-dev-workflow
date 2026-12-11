@@ -1,0 +1,16 @@
+✔ real-model project contract rejects reference edits and writable formal checks (1.000916ms)
+✔ real-model measurement requires approval and runs the same actual gate in both arms (1692.48625ms)
+✔ real-model new file scope rejects tests, aliases, overlap, dependencies and gate targets (0.890875ms)
+✔ restricted SDK creates only absent approved files and refuses links, cancellation and unread replacements (3.845042ms)
+✔ RW maintenance preserves all existing contracts; ordinary refactoring needs no new ID (4.214084ms)
+✔ RW checker rejects silent deletion, duplicate IDs and weakened protected behavior (3.077583ms)
+✔ RW checker rejects broken tests, invalid replacement cycles and unsupported status evidence (4.213917ms)
+✔ RW trusted baseline detects removal of historical test definitions despite a surviving noop (1.238459ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1738.543542

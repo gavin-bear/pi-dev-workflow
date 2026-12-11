@@ -1,0 +1,463 @@
+{
+  "error": "Timeout: async()=>{const current=await task();return current?.phase==='accepted' && current;}",
+  "receipts": [],
+  "task": {
+    "schema": 1,
+    "id": "c328dcde-0c9b-4a3c-90b4-9cacd39ab36a",
+    "phase": "verification",
+    "baseline": "a380ded0af2bb72a73405660f8ce6d73988b7737",
+    "kind": "feature",
+    "risk": false,
+    "options": {
+      "mode": "normal",
+      "single": true,
+      "dry": false,
+      "taskText": "Update widget source",
+      "runMode": "auto"
+    },
+    "outputs": {
+      "requirements": {
+        "scope": "Update the approved widget file",
+        "criteria": [
+          "Widget source has the requested content"
+        ]
+      },
+      "design": {
+        "design": "Change only the approved source file",
+        "rollback": "Operator can restore the baseline commit"
+      },
+      "planning": {
+        "steps": [
+          "Read and update the widget source",
+          "Run configured gates and independent review"
+        ]
+      },
+      "developmentEvidence": {
+        "implementation": "Changed the approved widget source using the file tool",
+        "changedFiles": [
+          "app.txt"
+        ],
+        "commitEvidence": {
+          "commit": "a380ded0af2bb72a73405660f8ce6d73988b7737",
+          "diffHash": "591901668835d91a62026fc5bc899dca3fa02949b8e1028e40f2965953731941",
+          "committedByWorkflow": false
+        }
+      },
+      "development": {
+        "implementation": "Changed the approved widget source using the file tool"
+      }
+    },
+    "rework": 0,
+    "workRuns": 1,
+    "runs": [],
+    "events": [
+      {
+        "from": null,
+        "to": "requirements",
+        "reason": "created",
+        "time": "2026-12-10T09:37:00.694Z"
+      },
+      {
+        "from": "requirements",
+        "to": "design",
+        "reason": "operator-evidence",
+        "time": "2026-12-10T09:37:00.736Z"
+      },
+      {
+        "from": "design",
+        "to": "planning",
+        "reason": "operator-evidence",
+        "time": "2026-12-10T09:37:00.740Z"
+      },
+      {
+        "from": "planning",
+        "to": "development",
+        "reason": "operator-evidence",
+        "time": "2026-12-10T09:37:00.743Z"
+      },
+      {
+        "from": "development",
+        "to": "verification",
+        "reason": "operator-evidence",
+        "time": "2026-12-10T09:37:00.844Z"
+      }
+    ],
+    "projectProfile": "unknown",
+    "experience": [],
+    "experienceUse": [],
+    "automation": {
+      "observerPid": 64166,
+      "startedAt": "2026-12-10T09:37:00.709Z",
+      "elapsedMs": 136,
+      "steps": 5,
+      "attempts": {
+        "requirements": 1,
+        "design": 1,
+        "planning": 1,
+        "development": 1,
+        "verification": 1
+      },
+      "limits": {},
+      "inFlight": "verification",
+      "paused": false,
+      "reason": null,
+      "awaitingApproval": {
+        "kind": "gate-execution",
+        "time": "2026-12-10T09:37:00.922Z"
+      }
+    },
+    "modelCalls": [
+      {
+        "modelId": "reviewer",
+        "provider": "fixture",
+        "selectionReason": "eligible current session model",
+        "estimatedCost": null,
+        "requestCount": 1,
+        "tokenUsage": {
+          "input": 12,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "result": "complete",
+        "role": "analyst",
+        "phase": "requirements",
+        "ponytail": {
+          "role": "analyst",
+          "level": "full"
+        },
+        "model": "fixture/reviewer",
+        "thinking": "off",
+        "estimateUsd": null,
+        "status": "complete",
+        "started": "2026-12-10T09:37:00.731Z",
+        "settled": true,
+        "ownerPid": 64166,
+        "callId": "e59aeebb-be71-4d86-bac6-d020eaebf7e4",
+        "requests": 1,
+        "toolCalls": 0,
+        "usage": {
+          "input": 12,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "ended": "2026-12-10T09:37:00.735Z"
+      },
+      {
+        "modelId": "reviewer",
+        "provider": "fixture",
+        "selectionReason": "eligible current session model",
+        "estimatedCost": null,
+        "requestCount": 1,
+        "tokenUsage": {
+          "input": 12,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "result": "complete",
+        "role": "architect",
+        "phase": "design",
+        "ponytail": {
+          "role": "architect",
+          "level": "ultra"
+        },
+        "model": "fixture/reviewer",
+        "thinking": "off",
+        "estimateUsd": null,
+        "status": "complete",
+        "started": "2026-12-10T09:37:00.738Z",
+        "settled": true,
+        "ownerPid": 64166,
+        "callId": "762dfec9-9d39-4f65-8b33-3d66f5693c3a",
+        "requests": 1,
+        "toolCalls": 0,
+        "usage": {
+          "input": 12,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "ended": "2026-12-10T09:37:00.739Z"
+      },
+      {
+        "modelId": "reviewer",
+        "provider": "fixture",
+        "selectionReason": "eligible current session model",
+        "estimatedCost": null,
+        "requestCount": 1,
+        "tokenUsage": {
+          "input": 12,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "result": "complete",
+        "role": "planner",
+        "phase": "planning",
+        "ponytail": {
+          "role": "planner",
+          "level": "full"
+        },
+        "model": "fixture/reviewer",
+        "thinking": "off",
+        "estimateUsd": null,
+        "status": "complete",
+        "started": "2026-12-10T09:37:00.741Z",
+        "settled": true,
+        "ownerPid": 64166,
+        "callId": "07dd2f38-be43-4ad0-baaa-e5194c480170",
+        "requests": 1,
+        "toolCalls": 0,
+        "usage": {
+          "input": 12,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "ended": "2026-12-10T09:37:00.742Z"
+      },
+      {
+        "modelId": "reviewer",
+        "provider": "fixture",
+        "selectionReason": "eligible current session model",
+        "estimatedCost": null,
+        "requestCount": 3,
+        "tokenUsage": {
+          "input": 36,
+          "output": 15,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "result": "complete",
+        "role": "worker",
+        "phase": "development",
+        "ponytail": {
+          "role": "implementer",
+          "level": "full"
+        },
+        "model": "fixture/reviewer",
+        "thinking": "off",
+        "estimateUsd": null,
+        "status": "complete",
+        "started": "2026-12-10T09:37:00.790Z",
+        "settled": true,
+        "ownerPid": 64166,
+        "callId": "a4a95e34-7c9e-46ca-9af8-73d7f9869207",
+        "requests": 3,
+        "toolCalls": 2,
+        "usage": {
+          "input": 36,
+          "output": 15,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "ended": "2026-12-10T09:37:00.796Z"
+      }
+    ],
+    "budget": {
+      "inputTokens": 72,
+      "outputTokens": 30,
+      "estimatedUsd": 0,
+      "reportedKnownUsd": 0,
+      "unknownCostCalls": 0,
+      "toolCalls": 2
+    },
+    "context": {
+      "project": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pi-web-real-workflow-69w0Kh/project",
+      "relevantFiles": [
+        "app.txt"
+      ],
+      "knowledge": [],
+      "source": "local-git-inventory"
+    },
+    "requireAgentReview": true,
+    "skillSelection": [
+      {
+        "phase": "requirements",
+        "role": "analyst",
+        "policyRole": "analyst",
+        "ponytail": "full",
+        "time": "2026-12-10T09:37:00.712Z",
+        "loaded": [
+          {
+            "id": "dev-feature",
+            "version": "1.4.0",
+            "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+            "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+            "reason": "feature/requirements",
+            "status": "loaded"
+          }
+        ],
+        "omitted": []
+      },
+      {
+        "phase": "design",
+        "role": "architect",
+        "policyRole": "architect",
+        "ponytail": "ultra",
+        "time": "2026-12-10T09:37:00.737Z",
+        "loaded": [
+          {
+            "id": "dev-feature",
+            "version": "1.4.0",
+            "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+            "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+            "reason": "feature/design",
+            "status": "loaded"
+          }
+        ],
+        "omitted": []
+      },
+      {
+        "phase": "planning",
+        "role": "planner",
+        "policyRole": "planner",
+        "ponytail": "full",
+        "time": "2026-12-10T09:37:00.741Z",
+        "loaded": [
+          {
+            "id": "dev-feature",
+            "version": "1.4.0",
+            "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+            "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+            "reason": "feature/planning",
+            "status": "loaded"
+          }
+        ],
+        "omitted": []
+      },
+      {
+        "phase": "development",
+        "role": "implementer",
+        "policyRole": "implementer",
+        "ponytail": "full",
+        "time": "2026-12-10T09:37:00.789Z",
+        "loaded": [
+          {
+            "id": "dev-feature",
+            "version": "1.4.0",
+            "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+            "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+            "reason": "feature/development",
+            "status": "loaded"
+          }
+        ],
+        "omitted": []
+      }
+    ],
+    "authorization": {
+      "files": [
+        "app.txt"
+      ],
+      "createFiles": [],
+      "gates": "f586f3963545debb0388a69dee6e433c6149c286aa052c0e4d25a025fd0936a2",
+      "clueReadScope": "项目内安全文件名、搜索片段；单文件 Git 历史须确认",
+      "providers": [
+        "fixture"
+      ],
+      "allowSwarm": false,
+      "integration": "review-before-merge",
+      "protectedBranches": [],
+      "signature": "5e197472aa88c6543e4a6409daecd712860bdff1dec7d4f6460edbb69eed3639",
+      "scopeSignature": "9ba117c1a0a2b511f704994111c0d9e20b90ed574638bc684ea984964051757b",
+      "limits": {
+        "budgetUsd": null,
+        "maxParallel": 3,
+        "workerTimeoutMs": 600000
+      },
+      "gateSignature": "f586f3963545debb0388a69dee6e433c6149c286aa052c0e4d25a025fd0936a2",
+      "approvedProviders": [
+        "fixture"
+      ],
+      "initialGateInputs": {
+        "app.txt": "97162d62df590bc529d5a8937904d1779e5ec3dd137a221c6b0db7100e7474ef"
+      },
+      "initialGateExecutables": [
+        {
+          "path": "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+          "identity": "32101d3ff94e1360db362108af5ada5a480d46ae94f7571c3496e7f5f12d5f8b"
+        }
+      ],
+      "time": "2026-12-10T09:37:00.713Z",
+      "updatedAt": "2026-12-10T09:37:00.713Z"
+    },
+    "skillUse": [
+      {
+        "id": "dev-feature",
+        "version": "1.4.0",
+        "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+        "phase": "requirements",
+        "role": "analyst",
+        "status": "injected",
+        "modelCall": 1,
+        "reason": "feature/requirements"
+      },
+      {
+        "id": "dev-feature",
+        "version": "1.4.0",
+        "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+        "phase": "design",
+        "role": "architect",
+        "status": "injected",
+        "modelCall": 2,
+        "reason": "feature/design"
+      },
+      {
+        "id": "dev-feature",
+        "version": "1.4.0",
+        "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+        "phase": "planning",
+        "role": "planner",
+        "status": "injected",
+        "modelCall": 3,
+        "reason": "feature/planning"
+      },
+      {
+        "id": "dev-feature",
+        "version": "1.4.0",
+        "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+        "phase": "development",
+        "role": "worker",
+        "status": "injected",
+        "modelCall": 4,
+        "reason": "feature/development"
+      }
+    ],
+    "planningReads": [],
+    "execution": "single"
+  }
+}

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { projectGateInputs } from '../evaluation/project.mjs';
@@ -9,6 +10,32 @@ import { runTaskProcess } from './task-process.mjs';
 
 const exec = promisify(execFile);
 const lsof = process.platform==='darwin'?'/usr/sbin/lsof':'/usr/bin/lsof';
+
+// Allocate a distinct port before asking approval; startup still rejects races.
+export async function isolatedBrowserConfig(config) {
+  if (config.argv.some(arg=>arg.includes(String(config.port)) && !arg.includes('{port}'))) {
+    throw new Error('Worker server argv must use {port} or the PORT environment variable');
+  }
+  const socket=createServer();
+  await new Promise((resolve,reject)=>{socket.once('error',reject);socket.listen(0,'127.0.0.1',resolve);});
+  const port=socket.address().port;
+  await new Promise(resolve=>socket.close(resolve));
+  return {...config,port,reuseExisting:false};
+}
+
+async function existingIdentity(port,cwd,signal) {
+  const rows=await listeners(port,signal);
+  if (!rows.length || rows.some(row=>row.address!=='127.0.0.1:'+port)) throw new Error('Existing service must listen only on approved loopback');
+  const identities=await Promise.all([...new Set(rows.map(row=>row.pid))].map(async pid=>{
+    const options={signal,timeout:2000,maxBuffer:32768};
+    const location=await exec(lsof,['-a','-p',String(pid),'-d','cwd','-Fn'],options);
+    if (!location.stdout.split('\n').includes('n'+cwd)) throw new Error('Existing service belongs to another worktree');
+    const identity=await exec('/bin/ps',['-o','lstart=,command=','-p',String(pid)],options);
+    if (!identity.stdout.trim()) throw new Error('Existing service identity unavailable');
+    return {pid,identity:identity.stdout.trim()};
+  }));
+  return identities.sort((a,b)=>a.pid-b.pid);
+}
 
 export async function browserServerPlan(cwd, config) {
   const { argv, inputs, port, ready, routes, startupMs, lifetimeMs } = config;
@@ -19,7 +46,8 @@ export async function browserServerPlan(cwd, config) {
   }));
   const [executable] = await projectGateInputs({ gates:[{argv}], gateInputs:[] });
   const commit = (await gitRead(cwd,['rev-parse','HEAD'])).trim();
-  return { cwd, commit, argv, inputs, entries, executable, origin:'http://127.0.0.1:'+port, port, ready, routes,startupMs,lifetimeMs };
+  const existing=config.reuseExisting ? await existingIdentity(port,cwd) : undefined;
+  return { cwd, commit, argv:argv.map(arg=>arg.replaceAll('{port}',String(port))), inputs, entries, executable, ...(existing?{existing}:{}), origin:'http://127.0.0.1:'+port, port, ready, routes,startupMs,lifetimeMs };
 }
 
 async function listeners(port,signal) {
@@ -48,6 +76,7 @@ export async function startBrowserServer(plan, config, {home,signal,observe,onUn
   let pid, processResult, exited=false, unconfirmed=false, closed=false;
 
   async function ownsListener(checkSignal) {
+    if (plan.existing) return digest(await existingIdentity(port,cwd,checkSignal))===digest(plan.existing);
     if (!pid || exited) return false;
     const rows=await listeners(port,checkSignal);
     if (!rows.length) return false;
@@ -70,7 +99,18 @@ export async function startBrowserServer(plan, config, {home,signal,observe,onUn
 
   try {
     startup.throwIfAborted();
-    if (!await fingerprint() || (await listeners(port,startup)).length) throw new Error('Server plan changed or port is occupied');
+    if (!await fingerprint()) throw new Error('Server plan changed');
+    if (plan.existing) {
+      const response=await fetch(origin+plan.ready,{redirect:'manual',signal:startup});
+      await response.body?.cancel();
+      if (!response.ok || !await ownsListener(startup)) throw new Error('Existing service unavailable');
+      await observe({...tag,state:'reused',pids:plan.existing.map(row=>row.pid)});
+      return {origin,close:async()=>{if (!closed) {closed=true;stop.abort();await pause('released');}},async check(){
+        active.throwIfAborted();
+        if (!await ownsListener(active) || !await fingerprint()) throw new Error('Existing service changed after approval');
+      }};
+    }
+    if ((await listeners(port,startup)).length) throw new Error('Server port is occupied');
     processResult=runTaskProcess(argv[0],argv.slice(1),{ cwd, signal:active, timeout:plan.lifetimeMs, maxBuffer:128*1024,
       env:{HOME:home,TMPDIR:home,PATH:dirname(process.execPath)+':/usr/bin:/bin',HOST:'127.0.0.1',PORT:String(port),CI:'1'},
       onSpawn:value=>{pid=value;},

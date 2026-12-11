@@ -77,7 +77,8 @@ export const browserRoute = value => typeof value==='string' && value.length<=20
 
 function validBrowserServer(server) {
   const boundedInt = (value,min,max) => Number.isSafeInteger(value) && value>=min && value<=max;
-  return server && Object.keys(server).every(key=>['argv','inputs','port','ready','routes','startupMs','lifetimeMs'].includes(key)) &&
+  return server && Object.keys(server).every(key=>['argv','inputs','port','ready','routes','startupMs','lifetimeMs','reuseExisting'].includes(key)) &&
+    (server.reuseExisting===undefined || typeof server.reuseExisting==='boolean') &&
     Array.isArray(server.argv) && server.argv.length>=2 && server.argv.length<=20 && isAbsolute(server.argv[0]) &&
     server.argv.every(value=>typeof value==='string' && value.length<=512 && !/[\x00-\x1f\x7f]/.test(value)) &&
     Array.isArray(server.inputs) && server.inputs.length>=1 && server.inputs.length<=12 && server.inputs.every(validProjectFile) &&

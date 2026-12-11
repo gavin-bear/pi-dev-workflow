@@ -1,0 +1,19 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: {"success":false,"error":"RPC timeout: /eval run pair-single · "}
+
+false !== true
+
+    at Object.prompt (file:///Users/xiong/work.localized/owner-project/pi-dev-workflow/scripts/test-pi-rpc.mjs:107:16)
+    at async file:///Users/xiong/work.localized/owner-project/pi-dev-workflow/scripts/test-pi-rpc.mjs:134:3 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: false,
+  expected: true,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v26.13.1

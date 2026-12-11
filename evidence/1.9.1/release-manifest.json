@@ -1,0 +1,13 @@
+{
+  "version": "1.9.1",
+  "sourceBaseline": "b0bd00c1522b8694811c486124fee074a63c8b1a",
+  "sourceSnapshot": "reviewed working-tree; no release commit or remote push",
+  "sourceSnapshotSha256": "c4f573d9078f27d2d82039277587fa2dcc3133ad077af2aad19e3d566c5874eb",
+  "sourceSnapshotFiles": 152,
+  "hashDefinition": "sourceSnapshotSha256 covers source files excluding generated manifests; source-sha256.txt covers release-manifest.json too",
+  "testLogPath": "evidence/1.9.1/browser-followup/logs/final-test.log",
+  "testLogSha256": "0eea2b26cafa79d7edb44810b3ec25109ebe06a21de73c456d00840f1b03bc04",
+  "updatedDate": "2026-12-11 Asia/Shanghai",
+  "externalModelRequests": 0,
+  "releaseStatus": "1.9.1-stage-delivery; 2.0 not accepted"
+}

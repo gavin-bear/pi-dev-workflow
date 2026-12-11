@@ -1,0 +1,57 @@
+{
+  "externalRequests": 0,
+  "events": [
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:56157",
+      "commit": "f9d3ec0e401d538231414ca5dee2cf498bbf9425",
+      "planHash": "6aab6421d9d2d2ccce9a2566ee023827f033b7a7c73d7ecf49df568e973f0f1a",
+      "state": "reused",
+      "pids": [
+        99725
+      ]
+    },
+    {
+      "action": "open",
+      "state": "completed",
+      "elapsedMs": 1099,
+      "route": "/one"
+    },
+    {
+      "action": "snapshot",
+      "state": "completed",
+      "elapsedMs": 296,
+      "route": "/one"
+    },
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:56157",
+      "commit": "f9d3ec0e401d538231414ca5dee2cf498bbf9425",
+      "planHash": "6aab6421d9d2d2ccce9a2566ee023827f033b7a7c73d7ecf49df568e973f0f1a",
+      "state": "released"
+    },
+    {
+      "action": "close",
+      "state": "closed"
+    }
+  ],
+  "mainEvents": [
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:56157",
+      "commit": "f9d3ec0e401d538231414ca5dee2cf498bbf9425",
+      "planHash": "e37dc0d6849161c308b421627a9dfc1f2678b07b171c0a3de8b3755a776a8474",
+      "state": "started",
+      "pid": 99725
+    },
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:56157",
+      "commit": "f9d3ec0e401d538231414ca5dee2cf498bbf9425",
+      "planHash": "e37dc0d6849161c308b421627a9dfc1f2678b07b171c0a3de8b3755a776a8474",
+      "state": "ready",
+      "pid": 99725
+    }
+  ],
+  "originalServiceAlive": true
+}

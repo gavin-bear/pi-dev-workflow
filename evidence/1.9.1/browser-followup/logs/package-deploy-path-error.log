@@ -1,0 +1,12 @@
+Testing deployment from 1.9.0 to 1.9.1
+file:///private/tmp/pdw-browser-package-9u1ap3yn/pi-dev-workflow-1.9.1/scripts/test-deploy.mjs:31
+  if (result.status!==0) throw new Error(result.stderr || 'Exit '+result.status);
+                               ^
+
+Error: /private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pi-dev-install-fjtpvK/old/scripts/deploy.sh: line 35: /tmp/pdw-pi-1.8.0.i4BXlg/pi: is a directory
+
+    at run (file:///private/tmp/pdw-browser-package-9u1ap3yn/pi-dev-workflow-1.9.1/scripts/test-deploy.mjs:31:32)
+    at invoke (file:///private/tmp/pdw-browser-package-9u1ap3yn/pi-dev-workflow-1.9.1/scripts/test-deploy.mjs:34:39)
+    at file:///private/tmp/pdw-browser-package-9u1ap3yn/pi-dev-workflow-1.9.1/scripts/test-deploy.mjs:46:3
+
+Node.js v26.13.1

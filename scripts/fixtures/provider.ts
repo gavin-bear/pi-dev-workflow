@@ -1,3 +1,4 @@
+import { appendFileSync, readFileSync } from 'node:fs';
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai';
 
 import { backend, frontend, javaFile, pageFile } from '../../evaluation/specialties.mjs';
@@ -26,7 +27,7 @@ export default function fixture(pi) {
       id, name: 'Deterministic ' + id, reasoning: false, input: ['text'],
       cost: { input: process.env.PI_DEV_FIXTURE_BUDGET_PRICING === '1' || ['over-budget-block','learner'].includes(id) ? 1 : 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32000, maxTokens: 4096
     })),
-    streamSimple(model, context) {
+    streamSimple(model, context, streamOptions = {}) {
       const stream = createAssistantMessageEventStream();
       const tools = getCurrentTools(context.messages);
       const results = context.messages.filter(message => message.role === 'toolResult');
@@ -196,6 +197,8 @@ export default function fixture(pi) {
           }
           if (input.task.endsWith('chain')) { jobs[1].dependencies=['job0']; jobs[1].readFiles.push('app.txt'); jobs.reverse(); }
           content = [{type:'text',text:JSON.stringify({steps:['Implement scoped changes','Verify both outputs'],jobs})}];
+        } else if (input.task==='Explore browser stop' && input.phase==='development' && !results.length) {
+          content = [call('explore_approved_page',{action:'open',route:'/hold'},'browser-held-navigation')];
         } else if (input.phase === 'development' && !results.length) {
           content = [call('read_review_file', { path }, 'auto-read')];
         } else if (input.phase === 'development' && results.length === 1) {
@@ -251,6 +254,23 @@ export default function fixture(pi) {
         }
         stream.end();
       };
+      // Explicit offline host-test control; never delays ordinary fixture or real providers.
+      const delayControl=process.env.PI_OFFLINE==='1' && process.env.PI_DEV_FIXTURE_WEB_DELAY;
+      if (delayControl) {
+        const held=readFileSync(delayControl,'utf8');
+        const phase=Array.isArray(input.reviewRanges)?'review':input.phase;
+        if (['requirements','development','review'].includes(held) && phase===held) {
+          const record=state=>appendFileSync(delayControl+'.jsonl',JSON.stringify({phase,state,pid:process.pid,time:new Date().toISOString()})+'\n');
+          record('started');
+          const cancel=()=>{
+            record('aborted');output.stopReason='aborted';
+            stream.push({type:'error',reason:'aborted',error:output});stream.end();
+          };
+          if (streamOptions.signal?.aborted) cancel();
+          else streamOptions.signal?.addEventListener('abort',cancel,{once:true});
+          return stream;
+        }
+      }
       if (process.env.PI_DEV_FIXTURE_HERDR_LIVE==='1' && input.jobId && !results.length) setTimeout(send,700);
       else send();
       return stream;

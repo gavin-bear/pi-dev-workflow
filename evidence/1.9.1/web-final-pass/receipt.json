@@ -1,0 +1,26 @@
+{
+  "hostBaseline": "2ca2638e95d3381ae7f4a6404a63b09f031be2f3",
+  "measurement": "real-pi-web-host-deterministic-provider",
+  "externalRequests": 0,
+  "receipts": [
+    {
+      "scenario": "latest-slash-menu-optimization",
+      "status": "passed",
+      "sourceCommit": "b0bd00c1522b8694811c486124fee074a63c8b1a"
+    },
+    {
+      "scenario": "first-dev-refresh-session",
+      "status": "passed",
+      "taskId": "37c5fd2f-910c-4b2f-9ff7-d6234070041b",
+      "phase": "accepted",
+      "modelCalls": 5
+    },
+    {
+      "scenario": "stop-while-awaiting-approval",
+      "status": "passed",
+      "taskId": "a83b51f4-3177-495e-bead-ade8b384e1af",
+      "phase": "requirements",
+      "pause": true
+    }
+  ]
+}

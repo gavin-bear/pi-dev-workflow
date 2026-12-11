@@ -123,3 +123,35 @@ export async function runTaskProcess(file, args, {cwd, signal, timeout = 120_000
     child.unref();
   }
 }
+
+// Compiled Pi embeds Bun: its execPath launches Pi, not a general JS runtime.
+// Only script-based utilities need Node; ordinary in-process workflow stays native.
+export async function nodeScriptRuntime({ executable = process.execPath, bun = process.versions.bun,
+  override = process.env.PI_DEV_WORKFLOW_NODE, path = process.env.PATH } = {}) {
+  let candidate = override;
+  if (candidate !== undefined && (typeof candidate !== 'string' || !candidate.startsWith('/') || /[\x00-\x1f]/.test(candidate))) {
+    throw new Error('PI_DEV_WORKFLOW_NODE 必须是 Node.js 可执行文件的绝对路径');
+  }
+  if (!candidate && !bun) return executable;
+  if (!candidate) {
+    candidate = await exec('/usr/bin/which',['node'],{env:{PATH:path ?? ''},timeout:3000,maxBuffer:4096})
+      .then(result=>result.stdout.trim()).catch(()=>undefined);
+  }
+  if (!candidate?.startsWith('/')) throw new Error('隔离脚本评测需要 Node.js >=22.19；请安装 Node 或设置 PI_DEV_WORKFLOW_NODE，不能用 Pi 单文件作为脚本运行时');
+  let runtime;
+  try {
+    const result=await runTaskProcess(candidate,['--input-type=module','-e',
+      'console.log(JSON.stringify({node:process.versions.node,bun:process.versions.bun??null,executable:process.execPath}))'],
+      {timeout:3000,maxBuffer:4096,env:{PATH:path ?? ''}});
+    runtime=JSON.parse(result.stdout.trim());
+  } catch (cause) {
+    if (cause.code==='WORKFLOW_STOP_UNCONFIRMED') throw cause;
+    throw new Error('无法验证 Node.js 脚本运行时；请将 PI_DEV_WORKFLOW_NODE 指向实际 Node 可执行文件');
+  }
+  const [major,minor]=String(runtime.node).split('.').map(Number);
+  if (runtime.bun || !Number.isInteger(major) || !(major>22 || major===22 && minor>=19) ||
+      typeof runtime.executable!=='string' || !runtime.executable.startsWith('/')) {
+    throw new Error('隔离脚本评测需要真实 Node.js >=22.19，不能使用 Pi/Bun 单文件或不兼容运行时');
+  }
+  return candidate;
+}

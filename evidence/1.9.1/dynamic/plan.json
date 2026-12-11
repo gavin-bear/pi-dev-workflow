@@ -1,0 +1,79 @@
+{
+  "config": {
+    "argv": [
+      "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+      "node_modules/vite/bin/vite.js",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "60539",
+      "--strictPort"
+    ],
+    "inputs": [
+      "package.json",
+      "package-lock.json",
+      "node_modules/vite/bin/vite.js"
+    ],
+    "port": 60539,
+    "ready": "/",
+    "routes": [
+      "/",
+      "/other"
+    ],
+    "startupMs": 10000,
+    "lifetimeMs": 90000
+  },
+  "plan": {
+    "cwd": "/private/tmp/pdw-190-react",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "argv": [
+      "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+      "node_modules/vite/bin/vite.js",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "60539",
+      "--strictPort"
+    ],
+    "inputs": [
+      "package.json",
+      "package-lock.json",
+      "node_modules/vite/bin/vite.js"
+    ],
+    "entries": [
+      [
+        "package.json",
+        "b25daf4609b74cf54d63986e14bea4a758097fc743e918d98d8b2fc6f0349029"
+      ],
+      [
+        "package-lock.json",
+        "469e7bfc7a96449febd7cd4b911b35a6b21aa1a4d25c6ad12e8ccfaffe19de2c"
+      ],
+      [
+        "node_modules/vite/bin/vite.js",
+        "8498a58e0d311572c409038515df0e5d707bdc6ab5927153f487e36ef1c9052c"
+      ]
+    ],
+    "executable": "266dec4dce3a6cdcf5cdc38722a00cf5ae6a12cc51068d2a227655bbb75751ec",
+    "origin": "http://127.0.0.1:60539",
+    "port": 60539,
+    "ready": "/",
+    "routes": [
+      "/",
+      "/other"
+    ],
+    "startupMs": 10000,
+    "lifetimeMs": 90000
+  },
+  "runtime": {
+    "tool": "playwright-cli",
+    "version": "0.1.25",
+    "lockHash": "0d44ebce80f150616a5b6fc56ca06bc302135b3f3177d29373c4b91eb950fb6f",
+    "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "executableHash": "ba5c0957218608175ae9a97f6641b9ba6228cda4c32145e79b07a4a511ba3065",
+    "framework": {
+      "path": "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/158.0.8127.108/Google Chrome Framework",
+      "identity": "ac9f973f84c45446b8236528f352139e1416d92b88cd734f6376d16efb8f6d2d"
+    }
+  }
+}

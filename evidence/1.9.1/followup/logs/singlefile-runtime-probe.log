@@ -1,0 +1,5 @@
+{"type":"extension_ui_request","id":"cdd6f129-f706-423c-ab6d-10187d7357e9","method":"notify","message":"{\"execPath\":\"/private/tmp/pdw-pi-1.8.0.i4BXlg/pi/pi\",\"argv\":[\"bun\",\"/$bunfs/root/pi\",\"--mode\",\"rpc\",\"--offline\",\"--approve\",\"--no-session\",\"--no-extensions\",\"--no-skills\",\"--no-context-files\",\"-e\",\"/private/tmp/pdw-runtime-probe.ts\"],\"versions\":{\"node\":\"26.3.0\",\"bun\":\"1.4.4\"}}"}
+{"id":"probe","type":"response","command":"prompt","success":true,"data":{"disposition":"handled"}}
+Warning: No models available. Use /login to log into a provider via OAuth or API key. See:
+  /private/tmp/pdw-pi-1.8.0.i4BXlg/pi/docs/providers.md
+  /private/tmp/pdw-pi-1.8.0.i4BXlg/pi/docs/models.md

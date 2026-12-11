@@ -1,0 +1,717 @@
+{
+  "schema": 1,
+  "id": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+  "phase": "development",
+  "baseline": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+  "kind": "feature",
+  "risk": false,
+  "options": {
+    "taskText": "Update browser pages",
+    "runMode": "auto",
+    "mode": "normal"
+  },
+  "outputs": {
+    "planning": {
+      "steps": [
+        "Update scoped pages"
+      ],
+      "jobs": [
+        {
+          "jobId": "job0",
+          "objective": "Update one.html",
+          "dependencies": [],
+          "readFiles": [
+            "one.html"
+          ],
+          "writeFiles": [
+            "one.html"
+          ],
+          "createFiles": [],
+          "acceptanceCriteria": [
+            {
+              "description": "Updated content",
+              "path": "one.html",
+              "contains": "Updated one.html"
+            }
+          ],
+          "requiredCapabilities": [],
+          "estimatedBudget": 2
+        },
+        {
+          "jobId": "job1",
+          "objective": "Update two.html",
+          "dependencies": [],
+          "readFiles": [
+            "two.html"
+          ],
+          "writeFiles": [
+            "two.html"
+          ],
+          "createFiles": [],
+          "acceptanceCriteria": [
+            {
+              "description": "Updated content",
+              "path": "two.html",
+              "contains": "Updated two.html"
+            }
+          ],
+          "requiredCapabilities": [],
+          "estimatedBudget": 2
+        }
+      ]
+    }
+  },
+  "rework": 0,
+  "workRuns": 0,
+  "runs": [],
+  "events": [
+    {
+      "from": null,
+      "to": "requirements",
+      "reason": "created",
+      "time": "2026-12-11T05:02:32.310Z"
+    }
+  ],
+  "planningReads": [
+    "one.html",
+    "two.html"
+  ],
+  "automation": {},
+  "modelCalls": [
+    {
+      "modelId": "local",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 1,
+      "tokenUsage": {
+        "input": 10,
+        "output": 10,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "result": "complete",
+      "role": "worker-1",
+      "phase": "development",
+      "ponytail": {
+        "role": "implementer",
+        "level": "full"
+      },
+      "model": "fixture/local",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "complete",
+      "started": "2026-12-11T05:02:32.398Z",
+      "settled": true,
+      "ownerPid": 47070,
+      "callId": "96e6f608-fbbd-47ab-bba2-7ffdd16bf569",
+      "requests": 1,
+      "toolCalls": 4,
+      "usage": {
+        "input": 10,
+        "output": 10,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "ended": "2026-12-11T05:02:34.551Z"
+    },
+    {
+      "modelId": "local",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 1,
+      "tokenUsage": {
+        "input": 10,
+        "output": 10,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "result": "complete",
+      "role": "worker-2",
+      "phase": "development",
+      "ponytail": {
+        "role": "implementer",
+        "level": "full"
+      },
+      "model": "fixture/local",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "complete",
+      "started": "2026-12-11T05:02:32.398Z",
+      "settled": true,
+      "ownerPid": 47070,
+      "callId": "9c536d0b-6fa3-4adc-b062-1e80764edd2a",
+      "requests": 1,
+      "toolCalls": 4,
+      "usage": {
+        "input": 10,
+        "output": 10,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "ended": "2026-12-11T05:02:34.551Z"
+    },
+    {
+      "modelId": "local",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": null,
+      "tokenUsage": null,
+      "result": "running",
+      "role": "reviewer",
+      "phase": "review",
+      "ponytail": {
+        "role": "reviewer",
+        "level": "full"
+      },
+      "model": "fixture/local",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "running",
+      "started": "2026-12-11T05:02:34.634Z",
+      "settled": false,
+      "ownerPid": 47070,
+      "callId": "d54c4a7d-85e7-44f6-b2a4-d3b7ddcc29d8"
+    }
+  ],
+  "budget": {
+    "inputTokens": 20,
+    "outputTokens": 20,
+    "estimatedUsd": 0,
+    "reportedKnownUsd": 0,
+    "unknownCostCalls": 0,
+    "toolCalls": 8
+  },
+  "context": {
+    "project": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/project",
+    "relevantFiles": [
+      "one.html",
+      "two.html"
+    ],
+    "knowledge": [],
+    "source": "local-git-inventory"
+  },
+  "authorization": {
+    "files": [
+      "one.html",
+      "two.html"
+    ],
+    "createFiles": [],
+    "gates": "9a0a59e47cd7fcfe0386031880e3648ecb05798ce574ee32f1c67910fa1f7969",
+    "clueReadScope": "项目内安全文件名、搜索片段；单文件 Git 历史须确认",
+    "providers": [
+      "fixture"
+    ],
+    "allowSwarm": true,
+    "integration": "review-before-merge",
+    "protectedBranches": [],
+    "signature": "b3ccdc4fafc17e52b430fe385fd497f2c6841d951934a085004283a51c2b93c0",
+    "scopeSignature": "22cb909aa7011cfbddefb94e0138c287a0bb315a21f91cb24afcfbb39824d5a2",
+    "limits": {
+      "budgetUsd": null,
+      "maxParallel": 2,
+      "workerTimeoutMs": 60000
+    },
+    "gateSignature": "9a0a59e47cd7fcfe0386031880e3648ecb05798ce574ee32f1c67910fa1f7969",
+    "approvedProviders": [
+      "fixture"
+    ],
+    "initialGateInputs": {
+      "one.html": "f4515ecf3a5e334e9def9126ac4e7a06264f65fd8fe306499df93e75dc609b4a",
+      "server.mjs": "935f25558f0e3d9a7959437735a8aabf672b0038de09db6ff20396261e0a6da6",
+      "two.html": "552c40b72a6d59a58a2137a1f5094bd4d1e7d5bbd11206220b589e73084716bb"
+    },
+    "initialGateExecutables": [
+      {
+        "path": "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+        "identity": "32101d3ff94e1360db362108af5ada5a480d46ae94f7571c3496e7f5f12d5f8b"
+      }
+    ],
+    "time": "2026-12-11T05:02:32.334Z",
+    "updatedAt": "2026-12-11T05:02:32.334Z"
+  },
+  "specialtyTools": [
+    {
+      "tool": "playwright-cli",
+      "role": "worker-1",
+      "jobId": "job0",
+      "files": [
+        "one.html"
+      ],
+      "time": "2026-12-11T05:02:32.340Z",
+      "model": "fixture/local",
+      "state": "authorized",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+      "serverPlan": {
+        "cwd": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+        "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+        "argv": [
+          "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+          "server.mjs"
+        ],
+        "inputs": [
+          "server.mjs"
+        ],
+        "entries": [
+          [
+            "server.mjs",
+            "633f3bfa52a09fc8eeeaeefad4aa601044cad0b527f4aafafd941c76b7dd2246"
+          ]
+        ],
+        "executable": "266dec4dce3a6cdcf5cdc38722a00cf5ae6a12cc51068d2a227655bbb75751ec",
+        "origin": "http://127.0.0.1:55952",
+        "port": 55952,
+        "ready": "/",
+        "routes": [
+          "/one",
+          "/two"
+        ],
+        "startupMs": 8000,
+        "lifetimeMs": 60000
+      },
+      "version": "0.1.25"
+    },
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:55952",
+      "planHash": "19a6f7fe7a2f91aa793ae3f31c9e3aef2e875ddccec2fd0eac049166d982900c",
+      "state": "started",
+      "pid": 47155,
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-1",
+      "jobId": "job0",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+      "time": "2026-12-11T05:02:32.760Z"
+    },
+    {
+      "tool": "playwright-cli",
+      "role": "worker-2",
+      "jobId": "job1",
+      "files": [
+        "two.html"
+      ],
+      "time": "2026-12-11T05:02:32.375Z",
+      "model": "fixture/local",
+      "state": "authorized",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+      "serverPlan": {
+        "cwd": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+        "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+        "argv": [
+          "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+          "server.mjs"
+        ],
+        "inputs": [
+          "server.mjs"
+        ],
+        "entries": [
+          [
+            "server.mjs",
+            "633f3bfa52a09fc8eeeaeefad4aa601044cad0b527f4aafafd941c76b7dd2246"
+          ]
+        ],
+        "executable": "266dec4dce3a6cdcf5cdc38722a00cf5ae6a12cc51068d2a227655bbb75751ec",
+        "origin": "http://127.0.0.1:55953",
+        "port": 55953,
+        "ready": "/",
+        "routes": [
+          "/one",
+          "/two"
+        ],
+        "startupMs": 8000,
+        "lifetimeMs": 60000
+      },
+      "version": "0.1.25"
+    },
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:55953",
+      "planHash": "a08ab48b2ffc209264e04128262b9c5c8615e617d8809e3840560eb31cf310ad",
+      "state": "started",
+      "pid": 47165,
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-2",
+      "jobId": "job1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+      "time": "2026-12-11T05:02:32.893Z"
+    },
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:55952",
+      "planHash": "19a6f7fe7a2f91aa793ae3f31c9e3aef2e875ddccec2fd0eac049166d982900c",
+      "state": "ready",
+      "pid": 47155,
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-1",
+      "jobId": "job0",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+      "time": "2026-12-11T05:02:33.062Z"
+    },
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:55953",
+      "planHash": "a08ab48b2ffc209264e04128262b9c5c8615e617d8809e3840560eb31cf310ad",
+      "state": "ready",
+      "pid": 47165,
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-2",
+      "jobId": "job1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+      "time": "2026-12-11T05:02:33.202Z"
+    },
+    {
+      "action": "open",
+      "state": "completed",
+      "elapsedMs": 1246,
+      "route": "/one",
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-1",
+      "jobId": "job0",
+      "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+      "time": "2026-12-11T05:02:33.912Z"
+    },
+    {
+      "action": "open",
+      "state": "completed",
+      "elapsedMs": 1227,
+      "route": "/two",
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-2",
+      "jobId": "job1",
+      "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+      "time": "2026-12-11T05:02:34.040Z"
+    },
+    {
+      "action": "snapshot",
+      "state": "completed",
+      "elapsedMs": 276,
+      "route": "/one",
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-1",
+      "jobId": "job0",
+      "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+      "time": "2026-12-11T05:02:34.189Z"
+    },
+    {
+      "action": "snapshot",
+      "state": "completed",
+      "elapsedMs": 235,
+      "route": "/two",
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-2",
+      "jobId": "job1",
+      "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+      "time": "2026-12-11T05:02:34.275Z"
+    },
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:55952",
+      "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "planHash": "19a6f7fe7a2f91aa793ae3f31c9e3aef2e875ddccec2fd0eac049166d982900c",
+      "state": "closed",
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-1",
+      "jobId": "job0",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+      "time": "2026-12-11T05:02:34.370Z"
+    },
+    {
+      "action": "close",
+      "state": "closed",
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-1",
+      "jobId": "job0",
+      "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+      "time": "2026-12-11T05:02:34.372Z"
+    },
+    {
+      "action": "server",
+      "origin": "http://127.0.0.1:55953",
+      "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "planHash": "a08ab48b2ffc209264e04128262b9c5c8615e617d8809e3840560eb31cf310ad",
+      "state": "closed",
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-2",
+      "jobId": "job1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+      "time": "2026-12-11T05:02:34.451Z"
+    },
+    {
+      "action": "close",
+      "state": "closed",
+      "tool": "playwright-cli",
+      "version": "0.1.25",
+      "role": "worker-2",
+      "jobId": "job1",
+      "commit": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "model": "fixture/local",
+      "project": "9d896dda50811afaf220c8f1ad8ea03df2356fb61fa838dcca83cec66154bb21",
+      "taskId": "25471f93-c923-4e1a-97c1-dcac5956a18a",
+      "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+      "time": "2026-12-11T05:02:34.452Z"
+    }
+  ],
+  "execution": "swarm",
+  "swarmRuns": [
+    {
+      "base": "9092986db4140731fd5bdb958a6b60c90c39d8e1",
+      "worktrees": [
+        {
+          "jobId": "job0",
+          "dependencies": [],
+          "workerState": "completed",
+          "role": "worker-1",
+          "provider": "fixture",
+          "modelId": "local",
+          "thinking": "off",
+          "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-1",
+          "ok": true,
+          "started": true,
+          "toolCalls": 4,
+          "transmitted": true,
+          "startedAt": "2026-12-11T05:02:32.409Z",
+          "childStarted": true,
+          "ponytail": {
+            "role": "implementer",
+            "level": "full"
+          },
+          "actualReadFiles": [
+            "one.html"
+          ],
+          "cancellation": {
+            "requested": false,
+            "confirmed": false
+          },
+          "requests": 1,
+          "usage": {
+            "input": 10,
+            "output": 10,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": 0,
+            "costKnown": true,
+            "tokenUsageKnown": true,
+            "knownCost": 0
+          },
+          "model": "fixture/local",
+          "selectionReason": "eligible current session model",
+          "requestCount": 1,
+          "tokenUsage": {
+            "input": 10,
+            "output": 10,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": 0,
+            "costKnown": true,
+            "tokenUsageKnown": true,
+            "knownCost": 0
+          },
+          "estimatedCost": null,
+          "result": "complete",
+          "executionState": "integrated",
+          "actualModifiedFiles": [
+            "one.html"
+          ],
+          "criteria": [
+            {
+              "criterion": "Updated content",
+              "status": "text-matched",
+              "evidence": {
+                "path": "one.html",
+                "sha256": "199f3667e7291188ff4d55d095a06dde34f557dc91642d98f88b1b6549d9b43d",
+                "check": "file-contains"
+              }
+            }
+          ],
+          "incomplete": [],
+          "unverified": [],
+          "missingReads": [],
+          "commit": "b6255e51d66bd7c9888b6e2e32216cb103f8eea0",
+          "endedAt": "2026-12-11T05:02:34.414Z"
+        },
+        {
+          "jobId": "job1",
+          "dependencies": [],
+          "workerState": "completed",
+          "role": "worker-2",
+          "provider": "fixture",
+          "modelId": "local",
+          "thinking": "off",
+          "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/worker-2",
+          "ok": true,
+          "started": true,
+          "toolCalls": 4,
+          "transmitted": true,
+          "startedAt": "2026-12-11T05:02:32.420Z",
+          "childStarted": true,
+          "ponytail": {
+            "role": "implementer",
+            "level": "full"
+          },
+          "actualReadFiles": [
+            "two.html"
+          ],
+          "cancellation": {
+            "requested": false,
+            "confirmed": false
+          },
+          "requests": 1,
+          "usage": {
+            "input": 10,
+            "output": 10,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": 0,
+            "costKnown": true,
+            "tokenUsageKnown": true,
+            "knownCost": 0
+          },
+          "model": "fixture/local",
+          "selectionReason": "eligible current session model",
+          "requestCount": 1,
+          "tokenUsage": {
+            "input": 10,
+            "output": 10,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": 0,
+            "costKnown": true,
+            "tokenUsageKnown": true,
+            "knownCost": 0
+          },
+          "estimatedCost": null,
+          "result": "complete",
+          "executionState": "integrated",
+          "actualModifiedFiles": [
+            "two.html"
+          ],
+          "criteria": [
+            {
+              "criterion": "Updated content",
+              "status": "text-matched",
+              "evidence": {
+                "path": "two.html",
+                "sha256": "2de6ba71a0bc8279a4b29e99cfcd4048b3715a4e2025178ccecf575e52796885",
+                "check": "file-contains"
+              }
+            }
+          ],
+          "incomplete": [],
+          "unverified": [],
+          "missingReads": [],
+          "commit": "fc814996369ca9bf6ae078752c26e5d27547c1a9",
+          "endedAt": "2026-12-11T05:02:34.487Z"
+        }
+      ],
+      "status": "integrated",
+      "directory": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv",
+      "planHash": "61ee49aa36594426c4347046e49b58acf635e67d35265d7e4d319aceb7b87c91",
+      "callIds": [
+        "96e6f608-fbbd-47ab-bba2-7ffdd16bf569",
+        "9c536d0b-6fa3-4adc-b062-1e80764edd2a"
+      ],
+      "mode": "swarm",
+      "integrationPolicy": "manual-merge",
+      "branch": "main",
+      "integration": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-RDPmgN/trees/swarm-hZHelv/integration",
+      "commit": "2d1bee885b2dc22c786fb0eba995eba5bb3dcb05",
+      "gates": [
+        {
+          "name": "Local check",
+          "ok": true,
+          "exitCode": 0
+        }
+      ],
+      "executionSignature": "d86348707bf84be382818a9bd55f0215178a54816abaaf591cf0f9e3ac2d6909"
+    }
+  ],
+  "skillUse": [
+    {
+      "id": "playwright-cli",
+      "version": "0.1.25 / c872a33cec77fa03c28fa7c6d1ad99d15d04ce42",
+      "contentHash": "ebce6f06745af01e5874ae6bb31c0b5d1a93486ffe2d7493288d003a8157fb4e",
+      "phase": "development",
+      "role": "worker-1",
+      "status": "injected",
+      "modelCall": 2,
+      "reason": "guarded-local-exploration"
+    },
+    {
+      "id": "playwright-cli",
+      "version": "0.1.25 / c872a33cec77fa03c28fa7c6d1ad99d15d04ce42",
+      "contentHash": "ebce6f06745af01e5874ae6bb31c0b5d1a93486ffe2d7493288d003a8157fb4e",
+      "phase": "development",
+      "role": "worker-2",
+      "status": "injected",
+      "modelCall": 2,
+      "reason": "guarded-local-exploration"
+    }
+  ]
+}

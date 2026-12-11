@@ -1,0 +1,70 @@
+{
+  "hostBaseline": "2ca2638e95d3381ae7f4a6404a63b09f031be2f3",
+  "measurement": "real-pi-web-host-deterministic-provider",
+  "externalRequests": 0,
+  "receipts": [
+    {
+      "scenario": "latest-slash-menu-optimization",
+      "status": "passed",
+      "sourceCommit": "b0bd00c1522b8694811c486124fee074a63c8b1a"
+    },
+    {
+      "scenario": "first-dev-refresh-session",
+      "status": "passed",
+      "taskId": "f13dba6f-848e-46f1-a619-5be661bb73e9",
+      "phase": "accepted",
+      "modelCalls": 5
+    },
+    {
+      "scenario": "stop-while-awaiting-approval",
+      "status": "passed",
+      "taskId": "f6f31665-dbbc-4f07-8a21-5c3d08d79d67",
+      "phase": "requirements",
+      "pause": true
+    },
+    {
+      "scenario": "expired-approval-after-host-restart",
+      "status": "passed",
+      "oldRequest": "cd1a9469-66f6-41e1-b438-beb81866b216",
+      "currentRequest": "34a8f507-60f6-4240-b8ac-a988488fe54f",
+      "transport": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "data": null
+        }
+      },
+      "semantic": "old response ignored; current task and pending approval unchanged"
+    },
+    {
+      "scenario": "persisted-guided-task-resume",
+      "status": "passed",
+      "taskId": "f6f31665-dbbc-4f07-8a21-5c3d08d79d67",
+      "requirementsAttempts": 1,
+      "phase": "accepted"
+    },
+    {
+      "scenario": "stop-during-real-quality-gate",
+      "status": "passed",
+      "taskId": "31cdcf82-8927-43e1-ad24-c2f06500e7df",
+      "pid": 66149,
+      "cleanup": "process confirmed absent",
+      "phase": "verification",
+      "developmentAttempts": 1
+    },
+    {
+      "scenario": "resume-gate-after-host-restart",
+      "status": "passed",
+      "taskId": "31cdcf82-8927-43e1-ad24-c2f06500e7df",
+      "developmentReplayed": false,
+      "retryExplicitlyApproved": true,
+      "phase": "accepted"
+    },
+    {
+      "scenario": "expired-resume-card-rejects-task-replacement",
+      "status": "passed",
+      "archived": "9b0aa5e8-bd5f-4983-9fe7-b4789861f7c6",
+      "current": "bd68ebda-1742-45d1-b89a-23c8ca1fb220"
+    }
+  ]
+}

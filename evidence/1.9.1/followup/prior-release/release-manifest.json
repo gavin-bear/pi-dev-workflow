@@ -1,0 +1,11 @@
+{
+  "version": "1.9.1",
+  "sourceBaseline": "b0bd00c1522b8694811c486124fee074a63c8b1a",
+  "sourceSnapshot": "reviewed working-tree; no release commit or remote push",
+  "sourceSnapshotSha256": "ef69932bd482107a8494d468fb5a5a00c34c2749861eddd8b995f1bd04fd95b0",
+  "sourceSnapshotFiles": 140,
+  "hashDefinition": "sourceSnapshotSha256 covers source files excluding generated manifests; source-sha256.txt covers release-manifest.json too",
+  "testLogSha256": "5bebba8cefa7b993cebf9892b10933dd5dc0b2152b5624eea8ea9e2585b82895",
+  "externalModelRequests": 0,
+  "releaseStatus": "1.9.1-stage-delivery; 2.0 not accepted"
+}

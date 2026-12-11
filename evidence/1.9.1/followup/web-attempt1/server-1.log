@@ -1,0 +1,17 @@
+▲ Next.js 16.4.6
+- Local:         http://127.0.0.1:62677
+- Network:       http://127.0.0.1:62677
+✓ Ready in 68ms
+✓ Running next.config.ts took 58ms
+[pi-web] session_start dispatched to extensions for session 626983eb-8f62-4d1c-9ffe-c0f696d39ea1
+⨯ Error: failed to pipe response
+    at l (.next/server/chunks/2970.js:11:56450)
+    at async h (.next/server/chunks/1813.js:23:22107)
+    at async _ (.next/server/app/api/agent/[id]/events/route.js:1:5534)
+    at async aa (.next/server/app/api/agent/[id]/events/route.js:1:6421)
+    at async B (.next/server/app/api/agent/[id]/events/route.js:1:8678) {
+  [cause]: Error: pi-web server shutting down
+      at t (.next/server/app/api/agent/[id]/events/route.js:1:10010)
+      at <unknown> (.next/server/chunks/6326.js:1:3733)
+      at process.a (.next/server/chunks/6326.js:1:3753)
+}

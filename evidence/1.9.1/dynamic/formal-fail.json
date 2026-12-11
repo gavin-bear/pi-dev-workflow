@@ -1,0 +1,169 @@
+{
+  "report": {
+    "config": {
+      "argv": [
+        "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+        "/Users/xiong/work.localized/owner-project/pi-dev-workflow/evaluation/browser/node_modules/@playwright/test/cli.js",
+        "test",
+        "formal.spec.cjs",
+        "--reporter=json",
+        "--workers=1"
+      ],
+      "rootDir": "/private/tmp/pdw-190-react",
+      "failOnFlakyTests": false,
+      "forbidOnly": false,
+      "fullyParallel": false,
+      "globalSetup": null,
+      "globalTeardown": null,
+      "globalTimeout": 0,
+      "grep": {},
+      "grepInvert": null,
+      "maxFailures": 0,
+      "metadata": {
+        "actualWorkers": 1
+      },
+      "preserveOutput": "always",
+      "projects": [
+        {
+          "outputDir": "/private/tmp/pdw-190-react/test-results",
+          "repeatEach": 1,
+          "retries": 0,
+          "metadata": {
+            "actualWorkers": 1
+          },
+          "id": "",
+          "name": "",
+          "testDir": "/private/tmp/pdw-190-react",
+          "testIgnore": [],
+          "testMatch": [
+            "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+          ],
+          "timeout": 30000
+        }
+      ],
+      "filteredProjects": [
+        {
+          "grep": {},
+          "grepInvert": null,
+          "outputDir": "/private/tmp/pdw-190-react/test-results",
+          "repeatEach": 1,
+          "retries": 0,
+          "metadata": {
+            "actualWorkers": 1
+          },
+          "name": "",
+          "testDir": "/private/tmp/pdw-190-react",
+          "snapshotDir": "/private/tmp/pdw-190-react",
+          "testIgnore": [],
+          "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+          "timeout": 30000,
+          "use": {},
+          "dependencies": [],
+          "ignoreSnapshots": false,
+          "__projectId": ""
+        }
+      ],
+      "quiet": false,
+      "reporter": [
+        [
+          "json"
+        ]
+      ],
+      "reportSlowTests": {
+        "max": 5,
+        "threshold": 300000
+      },
+      "shard": null,
+      "tags": [],
+      "updateSnapshots": "default",
+      "updateSourceMethod": "patch",
+      "version": "1.65.2",
+      "workers": 1,
+      "webServer": null
+    },
+    "suites": [
+      {
+        "title": "formal.spec.cjs",
+        "file": "formal.spec.cjs",
+        "column": 0,
+        "line": 0,
+        "specs": [
+          {
+            "title": "Enter adds exactly one item on the actual React page",
+            "ok": false,
+            "tags": [],
+            "tests": [
+              {
+                "timeout": 30000,
+                "annotations": [],
+                "expectedStatus": "passed",
+                "projectId": "",
+                "projectName": "",
+                "results": [
+                  {
+                    "workerIndex": 0,
+                    "parallelIndex": 0,
+                    "status": "failed",
+                    "duration": 4357,
+                    "error": {
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveCount\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('listitem')\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\nTimeout:  4000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveCount\" getByRole('listitem') with timeout 4000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('listitem')\u001b[22m\n\u001b[2m    12 × locator resolved to 0 elements\u001b[22m\n\u001b[2m       - unexpected value \"0\"\u001b[22m\n",
+                      "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveCount\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('listitem')\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\nTimeout:  4000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveCount\" getByRole('listitem') with timeout 4000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('listitem')\u001b[22m\n\u001b[2m    12 × locator resolved to 0 elements\u001b[22m\n\u001b[2m       - unexpected value \"0\"\u001b[22m\n\n    at /private/tmp/pdw-190-react/formal.spec.cjs:9:44",
+                      "location": {
+                        "file": "/private/tmp/pdw-190-react/formal.spec.cjs",
+                        "column": 44,
+                        "line": 9
+                      },
+                      "snippet": " \u001b[90m  7 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'listitem'\u001b[39m))\u001b[33m.\u001b[39mtoHaveCount(\u001b[35m0\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m  8 |\u001b[39m   \u001b[36mawait\u001b[39m field\u001b[33m.\u001b[39mpress(\u001b[32m'Enter'\u001b[39m)\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m  9 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'listitem'\u001b[39m))\u001b[33m.\u001b[39mtoHaveCount(\u001b[35m1\u001b[39m\u001b[33m,\u001b[39m{timeout\u001b[33m:\u001b[39m\u001b[35m4000\u001b[39m})\u001b[33m;\u001b[39m\n \u001b[90m    |\u001b[39m                                            \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 10 |\u001b[39m   \u001b[36mawait\u001b[39m expect(page\u001b[33m.\u001b[39mgetByRole(\u001b[32m'listitem'\u001b[39m))\u001b[33m.\u001b[39mtoHaveText(\u001b[32m'Review notes'\u001b[39m)\u001b[33m;\u001b[39m\n \u001b[90m 11 |\u001b[39m })\u001b[33m;\u001b[39m"
+                    },
+                    "errors": [
+                      {
+                        "location": {
+                          "file": "/private/tmp/pdw-190-react/formal.spec.cjs",
+                          "column": 44,
+                          "line": 9
+                        },
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveCount\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByRole('listitem')\nExpected: \u001b[32m1\u001b[39m\nReceived: \u001b[31m0\u001b[39m\nTimeout:  4000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveCount\" getByRole('listitem') with timeout 4000ms\u001b[22m\n\u001b[2m  - waiting for getByRole('listitem')\u001b[22m\n\u001b[2m    12 × locator resolved to 0 elements\u001b[22m\n\u001b[2m       - unexpected value \"0\"\u001b[22m\n\n\n   7 |   await expect(page.getByRole('listitem')).toHaveCount(0);\n   8 |   await field.press('Enter');\n>  9 |   await expect(page.getByRole('listitem')).toHaveCount(1,{timeout:4000});\n     |                                            ^\n  10 |   await expect(page.getByRole('listitem')).toHaveText('Review notes');\n  11 | });\n    at /private/tmp/pdw-190-react/formal.spec.cjs:9:44"
+                      }
+                    ],
+                    "stdout": [],
+                    "stderr": [],
+                    "retry": 0,
+                    "startTime": "2026-12-10T09:34:52.023Z",
+                    "annotations": [],
+                    "attachments": [
+                      {
+                        "name": "error-context",
+                        "contentType": "text/markdown",
+                        "path": "/private/tmp/pdw-190-react/test-results/formal-Enter-adds-exactly-one-item-on-the-actual-React-page/error-context.md"
+                      }
+                    ],
+                    "errorLocation": {
+                      "file": "/private/tmp/pdw-190-react/formal.spec.cjs",
+                      "column": 44,
+                      "line": 9
+                    }
+                  }
+                ],
+                "status": "unexpected"
+              }
+            ],
+            "id": "2d996e4e60fd734cf757-33402c53c1063f3e2cec",
+            "file": "formal.spec.cjs",
+            "line": 3,
+            "column": 1
+          }
+        ]
+      }
+    ],
+    "errors": [],
+    "stats": {
+      "startTime": "2026-12-10T09:34:51.891Z",
+      "duration": 4771.339,
+      "expected": 0,
+      "skipped": 0,
+      "unexpected": 1,
+      "flaky": 0
+    }
+  },
+  "stderr": ""
+}

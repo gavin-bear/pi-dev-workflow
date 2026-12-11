@@ -1,0 +1,1192 @@
+{
+  "schema": 1,
+  "id": "26a3b98b-a072-41a1-96ee-cfe4a67ad3a9",
+  "phase": "accepted",
+  "baseline": "b6202f5552d24e9deb14744de93ec9974c096686",
+  "kind": "feature",
+  "risk": false,
+  "options": {
+    "mode": "normal",
+    "single": true,
+    "dry": false,
+    "taskText": "Update widget source",
+    "runMode": "auto"
+  },
+  "outputs": {
+    "requirements": {
+      "scope": "Update the approved widget file",
+      "criteria": [
+        "Widget source has the requested content"
+      ]
+    },
+    "design": {
+      "design": "Change only the approved source file",
+      "rollback": "Operator can restore the baseline commit"
+    },
+    "planning": {
+      "steps": [
+        "Read and update the widget source",
+        "Run configured gates and independent review"
+      ]
+    },
+    "developmentEvidence": {
+      "implementation": "Changed the approved widget source using the file tool",
+      "changedFiles": [
+        "app.txt"
+      ],
+      "commitEvidence": {
+        "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+        "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+        "committedByWorkflow": false
+      }
+    },
+    "development": {
+      "implementation": "Changed the approved widget source using the file tool"
+    },
+    "verificationEvidence": {
+      "before": {
+        "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+        "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+        "files": [
+          "app.txt"
+        ],
+        "deletedFiles": [],
+        "diff": "diff --git a/app.txt b/app.txt\nindex 3367afd..c823250 100644\n--- a/app.txt\n+++ b/app.txt\n@@ -1 +1 @@\n-old\n+auto updated\n",
+        "contents": {
+          "app.txt": "auto updated\n"
+        },
+        "originalContents": {
+          "app.txt": "old\n"
+        }
+      },
+      "after": {
+        "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+        "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+        "files": [
+          "app.txt"
+        ],
+        "deletedFiles": [],
+        "diff": "diff --git a/app.txt b/app.txt\nindex 3367afd..c823250 100644\n--- a/app.txt\n+++ b/app.txt\n@@ -1 +1 @@\n-old\n+auto updated\n",
+        "contents": {
+          "app.txt": "auto updated\n"
+        },
+        "originalContents": {
+          "app.txt": "old\n"
+        }
+      },
+      "gates": [
+        {
+          "name": "Widget behavior",
+          "argv": [
+            "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+            "gate.mjs"
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "name": "Widget behavior",
+          "argv": [
+            "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+            "gate.mjs"
+          ],
+          "tier": "standard",
+          "ok": true,
+          "exitCode": 0,
+          "executionSignature": "121698ba13fde82d285e5fbb6d44d9f6e9550f4847f262bcf236d62bb0b7c93b",
+          "ms": 37
+        }
+      ]
+    },
+    "reviewEvidence": {
+      "results": [
+        {
+          "ok": true,
+          "verdict": "PASS",
+          "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查\n已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+          "model": "fixture/reviewer",
+          "inspected": [
+            "app.txt"
+          ],
+          "inspectedFiles": [
+            "app.txt"
+          ],
+          "missingFiles": [],
+          "reviewedFiles": [
+            "app.txt"
+          ],
+          "findings": [
+            {
+              "severity": "info",
+              "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "batch": 1
+            },
+            {
+              "severity": "info",
+              "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "batch": 2
+            }
+          ],
+          "severity": "info",
+          "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查\n已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+          "readEvidence": [
+            {
+              "path": "app.txt",
+              "source": "current",
+              "offset": 0,
+              "end": 13,
+              "totalBytes": 13,
+              "sha256": "b109018e86ea6b8588cb9522144a102fd40a64d834795932406556525f7ec836",
+              "version": "16777230:7813104:13:1796897160451679545:1796897160451679545",
+              "sequence": 1
+            }
+          ],
+          "batches": [
+            {
+              "ok": true,
+              "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "requests": 2,
+              "transmitted": true,
+              "toolCalls": 1,
+              "usage": {
+                "input": 24,
+                "output": 10,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cost": 0,
+                "costKnown": true,
+                "tokenUsageKnown": true,
+                "knownCost": 0
+              },
+              "cancellation": {
+                "requested": false,
+                "confirmed": false
+              },
+              "verdict": "PASS",
+              "files": [
+                "app.txt"
+              ]
+            },
+            {
+              "ok": true,
+              "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "requests": 1,
+              "transmitted": true,
+              "toolCalls": 0,
+              "usage": {
+                "input": 12,
+                "output": 5,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cost": 0,
+                "costKnown": true,
+                "tokenUsageKnown": true,
+                "knownCost": 0
+              },
+              "cancellation": {
+                "requested": false,
+                "confirmed": false
+              },
+              "verdict": "PASS",
+              "files": []
+            }
+          ],
+          "requests": 3,
+          "toolCalls": 1,
+          "transmitted": true,
+          "usage": {
+            "input": 36,
+            "output": 15,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": 0,
+            "costKnown": true,
+            "tokenUsageKnown": true,
+            "knownCost": 0
+          },
+          "role": "reviewer"
+        }
+      ],
+      "files": [
+        "app.txt"
+      ],
+      "gates": [
+        {
+          "name": "Widget behavior",
+          "argv": [
+            "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+            "gate.mjs"
+          ]
+        }
+      ]
+    },
+    "review": {
+      "reviewer": "Independent agent reviewers",
+      "evidence": "Current verification round 1, review round 1 passed",
+      "accept": true
+    },
+    "learning": {
+      "disposition": "defer",
+      "note": "已生成本地经验候选，未经评测与人工审批不启用"
+    }
+  },
+  "rework": 0,
+  "workRuns": 1,
+  "runs": [
+    {
+      "taskId": "26a3b98b-a072-41a1-96ee-cfe4a67ad3a9",
+      "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+      "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+      "verificationRound": 1,
+      "after": {
+        "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+        "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+        "files": [
+          "app.txt"
+        ],
+        "deletedFiles": [],
+        "diff": "diff --git a/app.txt b/app.txt\nindex 3367afd..c823250 100644\n--- a/app.txt\n+++ b/app.txt\n@@ -1 +1 @@\n-old\n+auto updated\n",
+        "contents": {
+          "app.txt": "auto updated\n"
+        },
+        "originalContents": {
+          "app.txt": "old\n"
+        }
+      },
+      "rows": [
+        {
+          "name": "Widget behavior",
+          "argv": [
+            "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+            "gate.mjs"
+          ],
+          "tier": "standard",
+          "ok": true,
+          "exitCode": 0,
+          "executionSignature": "121698ba13fde82d285e5fbb6d44d9f6e9550f4847f262bcf236d62bb0b7c93b",
+          "ms": 37
+        }
+      ],
+      "time": "2026-12-10T10:06:02.233Z"
+    }
+  ],
+  "events": [
+    {
+      "from": null,
+      "to": "requirements",
+      "reason": "created",
+      "time": "2026-12-10T10:06:00.340Z"
+    },
+    {
+      "from": "requirements",
+      "to": "design",
+      "reason": "operator-evidence",
+      "time": "2026-12-10T10:06:00.384Z"
+    },
+    {
+      "from": "design",
+      "to": "planning",
+      "reason": "operator-evidence",
+      "time": "2026-12-10T10:06:00.390Z"
+    },
+    {
+      "from": "planning",
+      "to": "development",
+      "reason": "operator-evidence",
+      "time": "2026-12-10T10:06:00.395Z"
+    },
+    {
+      "from": "development",
+      "to": "verification",
+      "reason": "operator-evidence",
+      "time": "2026-12-10T10:06:00.508Z"
+    },
+    {
+      "from": "verification",
+      "to": "review",
+      "reason": "verified",
+      "time": "2026-12-10T10:06:02.233Z"
+    },
+    {
+      "from": "review",
+      "to": "learning",
+      "reason": "operator-evidence",
+      "time": "2026-12-10T10:06:02.485Z"
+    },
+    {
+      "from": "learning",
+      "to": "accepted",
+      "reason": "operator-evidence",
+      "time": "2026-12-10T10:06:02.724Z"
+    }
+  ],
+  "projectProfile": "unknown",
+  "experience": [],
+  "experienceUse": [],
+  "automation": {
+    "observerPid": 71977,
+    "startedAt": "2026-12-10T10:06:00.356Z",
+    "elapsedMs": 1343,
+    "steps": 8,
+    "attempts": {
+      "requirements": 1,
+      "design": 1,
+      "planning": 1,
+      "development": 1,
+      "verification": 2,
+      "review": 1,
+      "learning": 1
+    },
+    "limits": {},
+    "inFlight": null,
+    "paused": false,
+    "reason": null,
+    "recovery": {
+      "phase": "verification",
+      "confirmedAt": "2026-12-10T10:06:02.059Z"
+    }
+  },
+  "modelCalls": [
+    {
+      "modelId": "reviewer",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 1,
+      "tokenUsage": {
+        "input": 12,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "result": "complete",
+      "role": "analyst",
+      "phase": "requirements",
+      "ponytail": {
+        "role": "analyst",
+        "level": "full"
+      },
+      "model": "fixture/reviewer",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "complete",
+      "started": "2026-12-10T10:06:00.380Z",
+      "settled": true,
+      "ownerPid": 71633,
+      "callId": "e5079da4-0f9d-4358-806a-687418f194c6",
+      "requests": 1,
+      "toolCalls": 0,
+      "usage": {
+        "input": 12,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "ended": "2026-12-10T10:06:00.382Z"
+    },
+    {
+      "modelId": "reviewer",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 1,
+      "tokenUsage": {
+        "input": 12,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "result": "complete",
+      "role": "architect",
+      "phase": "design",
+      "ponytail": {
+        "role": "architect",
+        "level": "ultra"
+      },
+      "model": "fixture/reviewer",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "complete",
+      "started": "2026-12-10T10:06:00.386Z",
+      "settled": true,
+      "ownerPid": 71633,
+      "callId": "1f83567e-49c4-40ee-b876-b530932da7fc",
+      "requests": 1,
+      "toolCalls": 0,
+      "usage": {
+        "input": 12,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "ended": "2026-12-10T10:06:00.388Z"
+    },
+    {
+      "modelId": "reviewer",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 1,
+      "tokenUsage": {
+        "input": 12,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "result": "complete",
+      "role": "planner",
+      "phase": "planning",
+      "ponytail": {
+        "role": "planner",
+        "level": "full"
+      },
+      "model": "fixture/reviewer",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "complete",
+      "started": "2026-12-10T10:06:00.392Z",
+      "settled": true,
+      "ownerPid": 71633,
+      "callId": "61ebb4f2-7ebc-41d7-b65c-cd3b35aead44",
+      "requests": 1,
+      "toolCalls": 0,
+      "usage": {
+        "input": 12,
+        "output": 5,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "ended": "2026-12-10T10:06:00.394Z"
+    },
+    {
+      "modelId": "reviewer",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 3,
+      "tokenUsage": {
+        "input": 36,
+        "output": 15,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "result": "complete",
+      "role": "worker",
+      "phase": "development",
+      "ponytail": {
+        "role": "implementer",
+        "level": "full"
+      },
+      "model": "fixture/reviewer",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "complete",
+      "started": "2026-12-10T10:06:00.447Z",
+      "settled": true,
+      "ownerPid": 71633,
+      "callId": "c03e15ba-4ab6-49e1-9869-73d39b0a4dab",
+      "requests": 3,
+      "toolCalls": 2,
+      "usage": {
+        "input": 36,
+        "output": 15,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "ended": "2026-12-10T10:06:00.452Z"
+    },
+    {
+      "modelId": "reviewer",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 3,
+      "tokenUsage": {
+        "input": 36,
+        "output": 15,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "result": "complete",
+      "role": "reviewer",
+      "phase": "review",
+      "ponytail": {
+        "role": "reviewer",
+        "level": "full"
+      },
+      "model": "fixture/reviewer",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "complete",
+      "started": "2026-12-10T10:06:02.342Z",
+      "settled": true,
+      "ownerPid": 71977,
+      "callId": "8e3400b9-1903-42f4-bf23-b7444ffd3bd9",
+      "requests": 3,
+      "toolCalls": 1,
+      "usage": {
+        "input": 36,
+        "output": 15,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "cost": 0,
+        "costKnown": true,
+        "tokenUsageKnown": true,
+        "knownCost": 0
+      },
+      "ended": "2026-12-10T10:06:02.350Z"
+    }
+  ],
+  "budget": {
+    "inputTokens": 108,
+    "outputTokens": 45,
+    "estimatedUsd": 0,
+    "reportedKnownUsd": 0,
+    "unknownCostCalls": 0,
+    "toolCalls": 3
+  },
+  "context": {
+    "project": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pi-web-real-workflow-kG0gi8/project",
+    "relevantFiles": [
+      "app.txt"
+    ],
+    "knowledge": [],
+    "source": "local-git-inventory"
+  },
+  "requireAgentReview": true,
+  "skillSelection": [
+    {
+      "phase": "requirements",
+      "role": "analyst",
+      "policyRole": "analyst",
+      "ponytail": "full",
+      "time": "2026-12-10T10:06:00.358Z",
+      "loaded": [
+        {
+          "id": "dev-feature",
+          "version": "1.4.0",
+          "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+          "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+          "reason": "feature/requirements",
+          "status": "loaded"
+        }
+      ],
+      "omitted": []
+    },
+    {
+      "phase": "design",
+      "role": "architect",
+      "policyRole": "architect",
+      "ponytail": "ultra",
+      "time": "2026-12-10T10:06:00.385Z",
+      "loaded": [
+        {
+          "id": "dev-feature",
+          "version": "1.4.0",
+          "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+          "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+          "reason": "feature/design",
+          "status": "loaded"
+        }
+      ],
+      "omitted": []
+    },
+    {
+      "phase": "planning",
+      "role": "planner",
+      "policyRole": "planner",
+      "ponytail": "full",
+      "time": "2026-12-10T10:06:00.391Z",
+      "loaded": [
+        {
+          "id": "dev-feature",
+          "version": "1.4.0",
+          "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+          "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+          "reason": "feature/planning",
+          "status": "loaded"
+        }
+      ],
+      "omitted": []
+    },
+    {
+      "phase": "development",
+      "role": "implementer",
+      "policyRole": "implementer",
+      "ponytail": "full",
+      "time": "2026-12-10T10:06:00.446Z",
+      "loaded": [
+        {
+          "id": "dev-feature",
+          "version": "1.4.0",
+          "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+          "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+          "reason": "feature/development",
+          "status": "loaded"
+        }
+      ],
+      "omitted": []
+    },
+    {
+      "phase": "review",
+      "role": "reviewer",
+      "policyRole": "reviewer",
+      "ponytail": "full",
+      "time": "2026-12-10T10:06:02.341Z",
+      "loaded": [
+        {
+          "id": "dev-review",
+          "version": "1.4.0",
+          "contentHash": "d16a45935062d0ad70cc22e5a8916433f655c4f81d974ddb197ff9de3e3fabdd",
+          "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-review/SKILL.md",
+          "reason": "feature/review",
+          "status": "loaded"
+        },
+        {
+          "id": "ponytail-review",
+          "version": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+          "contentHash": "42405b90bc7de43cac364a533174c1e45ad89a8e713228292a38fa77a69a6fb2",
+          "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/vendor/ponytail/skills/ponytail-review/SKILL.md",
+          "reason": "bundled-review-rubric",
+          "status": "loaded"
+        }
+      ],
+      "omitted": []
+    }
+  ],
+  "authorization": {
+    "files": [
+      "app.txt"
+    ],
+    "createFiles": [],
+    "gates": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3",
+    "clueReadScope": "项目内安全文件名、搜索片段；单文件 Git 历史须确认",
+    "providers": [
+      "fixture"
+    ],
+    "allowSwarm": false,
+    "integration": "review-before-merge",
+    "protectedBranches": [],
+    "signature": "32e494f17d37967243d6acfa8c8e5b56fc8edbc35f8743899fde89a73ce5b32a",
+    "scopeSignature": "c045a9f2acf63aabda0577615b2ce30baabf2169d10d97c6f08988f1739bbe21",
+    "limits": {
+      "budgetUsd": null,
+      "maxParallel": 3,
+      "workerTimeoutMs": 600000
+    },
+    "gateSignature": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3",
+    "approvedProviders": [
+      "fixture"
+    ],
+    "initialGateInputs": {
+      "app.txt": "34ca626be7bcb069b97402edb4f6001a0172856852c7c7014587fcc27e9ab534",
+      "gate.mjs": "ed46c02afda0d7647546e0ae77718405c2df9b91932de16df69990f707c2e046"
+    },
+    "initialGateExecutables": [
+      {
+        "path": "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+        "identity": "32101d3ff94e1360db362108af5ada5a480d46ae94f7571c3496e7f5f12d5f8b"
+      }
+    ],
+    "time": "2026-12-10T10:06:00.359Z",
+    "updatedAt": "2026-12-10T10:06:00.359Z"
+  },
+  "skillUse": [
+    {
+      "id": "dev-feature",
+      "version": "1.4.0",
+      "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+      "phase": "requirements",
+      "role": "analyst",
+      "status": "injected",
+      "modelCall": 1,
+      "reason": "feature/requirements"
+    },
+    {
+      "id": "dev-feature",
+      "version": "1.4.0",
+      "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+      "phase": "design",
+      "role": "architect",
+      "status": "injected",
+      "modelCall": 2,
+      "reason": "feature/design"
+    },
+    {
+      "id": "dev-feature",
+      "version": "1.4.0",
+      "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+      "phase": "planning",
+      "role": "planner",
+      "status": "injected",
+      "modelCall": 3,
+      "reason": "feature/planning"
+    },
+    {
+      "id": "dev-feature",
+      "version": "1.4.0",
+      "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+      "phase": "development",
+      "role": "worker",
+      "status": "injected",
+      "modelCall": 4,
+      "reason": "feature/development"
+    },
+    {
+      "id": "dev-review",
+      "version": "1.4.0",
+      "contentHash": "d16a45935062d0ad70cc22e5a8916433f655c4f81d974ddb197ff9de3e3fabdd",
+      "phase": "review",
+      "role": "reviewer",
+      "status": "injected",
+      "modelCall": 5,
+      "reason": "feature/review"
+    },
+    {
+      "id": "ponytail-review",
+      "version": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+      "contentHash": "42405b90bc7de43cac364a533174c1e45ad89a8e713228292a38fa77a69a6fb2",
+      "phase": "review",
+      "role": "reviewer",
+      "status": "injected",
+      "modelCall": 5,
+      "reason": "bundled-review-rubric"
+    }
+  ],
+  "planningReads": [],
+  "execution": "single",
+  "gateApproval": {
+    "signature": "121698ba13fde82d285e5fbb6d44d9f6e9550f4847f262bcf236d62bb0b7c93b",
+    "sources": {
+      "app.txt": "fc1e43b1c673515c0b2e8fe7bba4c61162d47c42192373f45ecd54b5ac5ac777",
+      "gate.mjs": "ed46c02afda0d7647546e0ae77718405c2df9b91932de16df69990f707c2e046"
+    },
+    "executables": [
+      {
+        "path": "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+        "identity": "32101d3ff94e1360db362108af5ada5a480d46ae94f7571c3496e7f5f12d5f8b"
+      }
+    ],
+    "gateDefinition": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3"
+  },
+  "verificationRound": 1,
+  "verified": {
+    "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+    "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+    "gates": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3",
+    "verificationRound": 1,
+    "criteriaHash": "badbb465820642efeb3178a9adbb291438554ea5c6b83d80369c4e497c9cd97a",
+    "executionSignature": "121698ba13fde82d285e5fbb6d44d9f6e9550f4847f262bcf236d62bb0b7c93b"
+  },
+  "agentReviews": [
+    {
+      "taskId": "26a3b98b-a072-41a1-96ee-cfe4a67ad3a9",
+      "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+      "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+      "gateSignature": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3",
+      "verificationRound": 1,
+      "reviewRound": 1,
+      "criteriaHash": "badbb465820642efeb3178a9adbb291438554ea5c6b83d80369c4e497c9cd97a",
+      "reviewerModel": [
+        "fixture/reviewer"
+      ],
+      "reviewedFiles": [
+        "app.txt"
+      ],
+      "mode": "chain",
+      "human": false,
+      "results": [
+        {
+          "ok": true,
+          "verdict": "PASS",
+          "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查\n已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+          "model": "fixture/reviewer",
+          "inspected": [
+            "app.txt"
+          ],
+          "inspectedFiles": [
+            "app.txt"
+          ],
+          "missingFiles": [],
+          "reviewedFiles": [
+            "app.txt"
+          ],
+          "findings": [
+            {
+              "severity": "info",
+              "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "batch": 1
+            },
+            {
+              "severity": "info",
+              "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "batch": 2
+            }
+          ],
+          "severity": "info",
+          "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查\n已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+          "readEvidence": [
+            {
+              "path": "app.txt",
+              "source": "current",
+              "offset": 0,
+              "end": 13,
+              "totalBytes": 13,
+              "sha256": "b109018e86ea6b8588cb9522144a102fd40a64d834795932406556525f7ec836",
+              "version": "16777230:7813104:13:1796897160451679545:1796897160451679545",
+              "sequence": 1
+            }
+          ],
+          "batches": [
+            {
+              "ok": true,
+              "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "requests": 2,
+              "transmitted": true,
+              "toolCalls": 1,
+              "usage": {
+                "input": 24,
+                "output": 10,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cost": 0,
+                "costKnown": true,
+                "tokenUsageKnown": true,
+                "knownCost": 0
+              },
+              "cancellation": {
+                "requested": false,
+                "confirmed": false
+              },
+              "verdict": "PASS",
+              "files": [
+                "app.txt"
+              ]
+            },
+            {
+              "ok": true,
+              "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "requests": 1,
+              "transmitted": true,
+              "toolCalls": 0,
+              "usage": {
+                "input": 12,
+                "output": 5,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cost": 0,
+                "costKnown": true,
+                "tokenUsageKnown": true,
+                "knownCost": 0
+              },
+              "cancellation": {
+                "requested": false,
+                "confirmed": false
+              },
+              "verdict": "PASS",
+              "files": []
+            }
+          ],
+          "requests": 3,
+          "toolCalls": 1,
+          "transmitted": true,
+          "usage": {
+            "input": 36,
+            "output": 15,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": 0,
+            "costKnown": true,
+            "tokenUsageKnown": true,
+            "knownCost": 0
+          },
+          "role": "reviewer"
+        }
+      ],
+      "time": "2026-12-10T10:06:02.485Z"
+    }
+  ],
+  "learningCandidate": {
+    "type": "note",
+    "signal": "由已通过的门禁和批准的审查提取经验。",
+    "gates": "Widget behavior",
+    "git": "b6202f5552d24e9deb14744de93ec9974c096686"
+  },
+  "experienceDrafts": [],
+  "learningArtifacts": {
+    "taskId": "26a3b98b-a072-41a1-96ee-cfe4a67ad3a9",
+    "source": "io.learn",
+    "disposition": "defer",
+    "note": "已生成本地经验候选，未经评测与人工审批不启用",
+    "candidates": [
+      {
+        "type": "note",
+        "signal": "由已通过的门禁和批准的审查提取经验。",
+        "gates": "Widget behavior",
+        "git": "b6202f5552d24e9deb14744de93ec9974c096686"
+      }
+    ],
+    "approved": false,
+    "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+    "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+    "verificationRound": 1,
+    "reviewRound": 1,
+    "time": "2026-12-10T10:06:02.643Z"
+  },
+  "acceptance": {
+    "taskId": "26a3b98b-a072-41a1-96ee-cfe4a67ad3a9",
+    "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+    "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+    "files": [
+      "app.txt"
+    ],
+    "revision": {
+      "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+      "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+      "files": [
+        "app.txt"
+      ],
+      "deletedFiles": [],
+      "diff": "diff --git a/app.txt b/app.txt\nindex 3367afd..c823250 100644\n--- a/app.txt\n+++ b/app.txt\n@@ -1 +1 @@\n-old\n+auto updated\n",
+      "contents": {
+        "app.txt": "auto updated\n"
+      },
+      "originalContents": {
+        "app.txt": "old\n"
+      }
+    },
+    "baseline": "b6202f5552d24e9deb14744de93ec9974c096686",
+    "gateSignature": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3",
+    "criteriaHash": "badbb465820642efeb3178a9adbb291438554ea5c6b83d80369c4e497c9cd97a",
+    "verificationRound": 1,
+    "reviewRound": 1,
+    "verification": {
+      "taskId": "26a3b98b-a072-41a1-96ee-cfe4a67ad3a9",
+      "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+      "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+      "verificationRound": 1,
+      "after": {
+        "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+        "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+        "files": [
+          "app.txt"
+        ],
+        "deletedFiles": [],
+        "diff": "diff --git a/app.txt b/app.txt\nindex 3367afd..c823250 100644\n--- a/app.txt\n+++ b/app.txt\n@@ -1 +1 @@\n-old\n+auto updated\n",
+        "contents": {
+          "app.txt": "auto updated\n"
+        },
+        "originalContents": {
+          "app.txt": "old\n"
+        }
+      },
+      "rows": [
+        {
+          "name": "Widget behavior",
+          "argv": [
+            "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+            "gate.mjs"
+          ],
+          "tier": "standard",
+          "ok": true,
+          "exitCode": 0,
+          "executionSignature": "121698ba13fde82d285e5fbb6d44d9f6e9550f4847f262bcf236d62bb0b7c93b",
+          "ms": 37
+        }
+      ],
+      "time": "2026-12-10T10:06:02.233Z"
+    },
+    "review": {
+      "taskId": "26a3b98b-a072-41a1-96ee-cfe4a67ad3a9",
+      "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+      "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+      "gateSignature": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3",
+      "verificationRound": 1,
+      "reviewRound": 1,
+      "criteriaHash": "badbb465820642efeb3178a9adbb291438554ea5c6b83d80369c4e497c9cd97a",
+      "reviewerModel": [
+        "fixture/reviewer"
+      ],
+      "reviewedFiles": [
+        "app.txt"
+      ],
+      "mode": "chain",
+      "human": false,
+      "results": [
+        {
+          "ok": true,
+          "verdict": "PASS",
+          "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查\n已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+          "model": "fixture/reviewer",
+          "inspected": [
+            "app.txt"
+          ],
+          "inspectedFiles": [
+            "app.txt"
+          ],
+          "missingFiles": [],
+          "reviewedFiles": [
+            "app.txt"
+          ],
+          "findings": [
+            {
+              "severity": "info",
+              "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "batch": 1
+            },
+            {
+              "severity": "info",
+              "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "batch": 2
+            }
+          ],
+          "severity": "info",
+          "evidence": "已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查\n已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+          "readEvidence": [
+            {
+              "path": "app.txt",
+              "source": "current",
+              "offset": 0,
+              "end": 13,
+              "totalBytes": 13,
+              "sha256": "b109018e86ea6b8588cb9522144a102fd40a64d834795932406556525f7ec836",
+              "version": "16777230:7813104:13:1796897160451679545:1796897160451679545",
+              "sequence": 1
+            }
+          ],
+          "batches": [
+            {
+              "ok": true,
+              "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "requests": 2,
+              "transmitted": true,
+              "toolCalls": 1,
+              "usage": {
+                "input": 24,
+                "output": 10,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cost": 0,
+                "costKnown": true,
+                "tokenUsageKnown": true,
+                "knownCost": 0
+              },
+              "cancellation": {
+                "requested": false,
+                "confirmed": false
+              },
+              "verdict": "PASS",
+              "files": [
+                "app.txt"
+              ]
+            },
+            {
+              "ok": true,
+              "text": "PASS 已用受限读取工具验证变更；确定性夹具不代表真实模型语义审查",
+              "requests": 1,
+              "transmitted": true,
+              "toolCalls": 0,
+              "usage": {
+                "input": 12,
+                "output": 5,
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "cost": 0,
+                "costKnown": true,
+                "tokenUsageKnown": true,
+                "knownCost": 0
+              },
+              "cancellation": {
+                "requested": false,
+                "confirmed": false
+              },
+              "verdict": "PASS",
+              "files": []
+            }
+          ],
+          "requests": 3,
+          "toolCalls": 1,
+          "transmitted": true,
+          "usage": {
+            "input": 36,
+            "output": 15,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": 0,
+            "costKnown": true,
+            "tokenUsageKnown": true,
+            "knownCost": 0
+          },
+          "role": "reviewer"
+        }
+      ],
+      "time": "2026-12-10T10:06:02.485Z"
+    },
+    "gates": [
+      {
+        "name": "Widget behavior",
+        "argv": [
+          "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+          "gate.mjs"
+        ]
+      }
+    ],
+    "learning": {
+      "taskId": "26a3b98b-a072-41a1-96ee-cfe4a67ad3a9",
+      "source": "io.learn",
+      "disposition": "defer",
+      "note": "已生成本地经验候选，未经评测与人工审批不启用",
+      "candidates": [
+        {
+          "type": "note",
+          "signal": "由已通过的门禁和批准的审查提取经验。",
+          "gates": "Widget behavior",
+          "git": "b6202f5552d24e9deb14744de93ec9974c096686"
+        }
+      ],
+      "approved": false,
+      "commit": "b6202f5552d24e9deb14744de93ec9974c096686",
+      "diffHash": "0d0220ebd2d6bc05b9291a9b862e3ec9f9bed9cad3be3078502cea6844e888f1",
+      "verificationRound": 1,
+      "reviewRound": 1,
+      "time": "2026-12-10T10:06:02.643Z"
+    },
+    "time": "2026-12-10T10:06:02.724Z"
+  }
+}

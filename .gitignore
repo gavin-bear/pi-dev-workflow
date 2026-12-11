@@ -40,7 +40,29 @@ build/
 
 /logs/
 /dist/
-/evaluation/browser/node_modules/
+# Reinstallable evaluation/evidence dependencies and generated test artifacts.
+# Keep evaluation sources, lockfiles, evidence receipts, logs and screenshots.
+/evaluation/**/node_modules/
+/evaluation/**/__pycache__/
+/evaluation/**/*.py[cod]
+/evaluation/**/.pytest_cache/
+/evaluation/**/test-results/
+/evaluation/**/playwright-report/
+/evaluation/**/blob-report/
+/evidence/**/node_modules/
+/evidence/**/__pycache__/
+/evidence/**/*.py[cod]
+/evidence/**/.pytest_cache/
+/evidence/**/test-results/
+/evidence/**/playwright-report/
+/evidence/**/blob-report/
+
+# Store bulky raw browser traces, recordings and evidence bundles locally.
+# Existing tracked evidence remains tracked; retain it for historical audits.
+/evaluation/**/trace.zip
+/evaluation/**/*.webm
+/evidence/**/*.zip
+/evidence/**/*.webm
 .cursor/
 .claude/
 

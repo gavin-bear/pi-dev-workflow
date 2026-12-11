@@ -207,13 +207,18 @@ export async function prepareAutopilotScope(cwd, config, options, approvedDocume
 export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadAgent, ctx, save: persist, confirm: requestConfirmation, status = () => {}, progress = () => {}, modelRecord = () => {}, signal, onUnconfirmed = () => {},
   worktreeRoot, capabilities, refreshKnowledge, refreshExperience, phaseStarted, phaseCompleted, loadSkills = async () => [], learn,
   evaluationBoundary }) {
-  const confirm = async (kind, detail) => {
-    signal?.throwIfAborted();
+  let approvals=Promise.resolve();
+  const confirm = (kind, detail, approvalSignal=signal) => {
+    const pending=approvals.then(async()=>{
+    approvalSignal?.throwIfAborted();
     if (kind === 'gate-execution' && !detail.executionInputsChanged) {
       const commands = detail.commands.map(command => command.argv);
       if (!(await Promise.all(commands.map(argv => projectCommandNeedsApproval(cwd, argv)))).some(Boolean)) return true;
     }
-    return await requestConfirmation(kind, detail);
+    return await requestConfirmation(kind, detail, approvalSignal);
+    });
+    approvals=pending.catch(()=>{});
+    return pending;
   };
   // 并行 Worker 共用状态文件；前一笔预留持久化后才允许发送对应请求。
   let saving = Promise.resolve();
@@ -420,27 +425,43 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
     let serverPlan;
     if (browserConfig.server) {
       // Each dynamic server is approved for one specific worktree. Do not reuse the main checkout approval in workers.
-      if (jobId || browserConfig.server.inputs.some(path=>approvedFiles.includes(path))) return undefined;
+      if (browserConfig.server.inputs.some(path=>approvedFiles.includes(path))) return undefined;
       const {browserServerPlan}=await import('./browser-server.mjs');
-      serverPlan=await browserServerPlan(cwd,browserConfig.server).catch(()=>undefined);
+      serverPlan=jobId ? {deferred:true} : await browserServerPlan(cwd,browserConfig.server).catch(()=>undefined);
       if (!serverPlan) {
         chosen.push({...entry,state:'unavailable',reason:'invalid-development-server-inputs'});
         await save();
         return undefined;
       }
     }
-    if (!await confirm('browser-exploration',{...entry,runtime,serverPlan,scope:serverPlan ?
+    if (!jobId && !await confirm('browser-exploration',{...entry,runtime,serverPlan,scope:serverPlan ?
       'Approved development server and loopback origin. Redacted snapshots may go to the listed model. Screenshots stay local.' :
       'Task-owned loopback server, approved static HTML only. Redacted snapshots may go to the listed model. Screenshots stay local.'})) {
       chosen.push({...entry,state:'denied',reason:'operator-denied'});
       await save();
       return undefined;
     }
-    chosen.push({...entry,state:'authorized',version:runtime.version});
+    if (!jobId) chosen.push({...entry,state:'authorized',version:runtime.version});
     await save();
-    return {skill:selected.browserSkill,create(root) {
+    return {skill:selected.browserSkill,async create(root,workerSignal=signal) {
+      let boundConfig=browserConfig.server, boundPlan=serverPlan;
+      if (jobId && boundConfig) {
+        const {browserServerPlan,isolatedBrowserConfig}=await import('./browser-server.mjs');
+        boundConfig=await isolatedBrowserConfig(boundConfig);
+        boundPlan=await browserServerPlan(root,boundConfig);
+        workerSignal?.throwIfAborted();
+        if (!await confirm('browser-exploration',{...entry,runtime,serverPlan:boundPlan,
+          scope:'Isolated Worker worktree and port. No reuse of main checkout service.'},workerSignal)) {
+          chosen.push({...entry,state:'denied',worktree:root});await save();return undefined;
+        }
+        workerSignal?.throwIfAborted();
+      } else if (jobId && !await confirm('browser-exploration',{...entry,runtime,worktree:root},workerSignal)) {
+        chosen.push({...entry,state:'denied',worktree:root});await save();return undefined;
+      }
+      workerSignal?.throwIfAborted();
+      if (jobId) {chosen.push({...entry,state:'authorized',worktree:root,serverPlan:boundPlan,version:runtime.version});await save();}
       let commit;
-      return selected.createBrowserExploration({cwd:root,files,runtime,signal,onUnconfirmed,serverPlan,serverConfig:browserConfig.server,
+      return selected.createBrowserExploration({cwd:root,files,runtime,signal:workerSignal,onUnconfirmed,serverPlan:boundPlan,serverConfig:boundConfig,
         artifacts:join(worktreeRoot,'browser-artifacts',task.id),
         observe:async row=>{
           if (chosen.length>=160) return;
@@ -465,7 +486,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
       const allowedPages=write && model && capabilities ?
         browserFiles(capabilities,config,cwd,capabilities.browser.eligible ? approvedFiles : plannedPages,true) : [];
       const openBrowser=allowedPages.length ? await authorizeBrowser(role,model,allowedPages) : undefined;
-      const browser=openBrowser?.create(cwd);
+      const browser=await openBrowser?.create(cwd);
       if (browser) skills.push(browser.skill);
       const expressions = (task.experience ?? []).filter(item => !skills.some(skill=>skill.experienceId===item.id));
       const knowledge = await refreshKnowledge?.() ?? [];
@@ -661,8 +682,11 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
         workerSkills.push(await loadSkills('development',policy,owned,'worker-'+(index+1)));
         const allowedPages=capabilities?browserFiles(capabilities,config,cwd,owned,true):[];
         const browser=allowedPages.length?await authorizeBrowser('worker-'+(index+1),models[index],allowedPages,job.jobId):undefined;
-        if (browser) workerSkills[index].push(browser.skill);
-        workerBrowsers.push(browser?.create);
+        workerBrowsers.push(browser ? async (root,workerSignal)=>{
+          const instance=await browser.create(root,workerSignal);
+          if (instance) workerSkills[index].push(instance.skill);
+          return instance;
+        } : undefined);
       }
       const records = [];
       try {
@@ -878,7 +902,7 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
           if (toolSignal?.aborted || !approvedFiles.includes(path) || !validProjectFile(path) || typeof content !== 'string' ||
             Buffer.byteLength(content) > 32768) return fail('Write denied by explicit scope.');
           const target = await resolveSafeTarget(cwd, path, true);
-          if (!target || (documents && target.actual !== target.candidate)) return fail('Write denied by explicit scope.');
+          if (!target || ((documents || evaluationBoundary) && target.actual !== target.candidate)) return fail('Write denied by explicit scope.');
           const creating = createFiles.includes(path) && !await safeTarget(cwd, path, false);
           if (!creating && !reader.inspected.has(path)) return fail('Read the whole approved file before writing.');
           const previous = creating ? '' : await readBoundedFile(cwd, path);
@@ -893,6 +917,10 @@ export async function createAutopilotIO({ task, cwd, config, gates, Agent, loadA
             }
           }
           if (creating) await mkdir(dirname(join(cwd, path)), { recursive: true });
+          if (evaluationBoundary) {
+            const checked=await resolveSafeTarget(cwd,path,true);
+            if (!checked || checked.actual!==checked.candidate) return fail('Evaluation path changed.');
+          }
           const handle = await open(join(cwd, path), constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK |
             (creating ? constants.O_CREAT | constants.O_EXCL : 0), 0o600).catch(() => undefined);
           if (!handle) return fail('Could not open approved file.');

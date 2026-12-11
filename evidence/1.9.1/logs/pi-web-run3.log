@@ -1,0 +1,16 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 15000ms exceeded.
+Call log:
+[2m  - waiting for getByRole('button', { name: 'Stop agent', exact: true })[22m
+
+    at /Users/xiong/work.localized/owner-project/pi-dev-workflow/scripts/test-pi-web.mjs:76:65 {
+  log: [
+    "  - waiting for getByRole('button', { name: 'Stop agent', exact: true })"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v26.13.1

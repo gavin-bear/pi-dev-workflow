@@ -1,0 +1,207 @@
+commit b0bd00c1522b8694811c486124fee074a63c8b1a
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Thu Dec 10 17:06:06 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Thu Dec 10 17:06:06 2026 +0800
+
+    精简 Pi Web 工作流斜杠命令菜单
+
+commit db645c33dac01bdba989f1735ed0b5fdd8b8c89b
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Thu Dec 10 10:58:11 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Thu Dec 10 10:58:11 2026 +0800
+
+    记录 1.9.0 交付回归复验
+
+commit c6533425a4cd30eb9e2f2bc0ccb964b82158483e
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Thu Dec 10 10:55:30 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Thu Dec 10 10:55:30 2026 +0800
+
+    升级 Pi Dev Workflow 至 1.9.0
+
+commit e3c85184d491ea510d4577262635ba4877aa9278
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Thu Dec 10 10:26:04 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Thu Dec 10 10:26:04 2026 +0800
+
+    修复 macOS 任务停止确认并补齐 S0 回归
+
+commit 01d1cac4bcae9b569d8c0f115a52314b1663c6c9
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Thu Dec 10 10:05:26 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Thu Dec 10 10:05:26 2026 +0800
+
+    记录 1.9.0 真实使用回归保护合同
+
+commit e07c9e16b4072b410d68255b1583dfd94a5925a4
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Wed Dec 9 18:17:22 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Wed Dec 9 18:17:22 2026 +0800
+
+    项目内操作免授权并将确认按钮移到右下角
+
+commit 4b8ccd1da4f774e9913c58fb133162ba97fb8220
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Wed Dec 9 17:16:07 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Wed Dec 9 17:16:07 2026 +0800
+
+    为受管会话和自动编排增加只读线索检索
+
+commit 24d1c73363915aeb47d7a46249634f8e8a14a103
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Wed Dec 9 13:16:59 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Wed Dec 9 13:16:59 2026 +0800
+
+    fix: 区分计划阶段超时与手动取消
+
+commit 79efdfaa4dd7d6fb8c4456a222be283dd109c0c6
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Wed Dec 9 13:11:45 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Wed Dec 9 13:11:45 2026 +0800
+
+    优化项目内读取授权和网页模型调用展示
+
+commit 5eb31f1ebf13e0ef73431ede640e1a4db0315c42
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Wed Dec 9 12:38:11 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Wed Dec 9 12:38:11 2026 +0800
+
+    修复计划步骤对象导致的阶段产物校验暂停
+
+commit c4f8b27766966eaeb0a1605d4ba2662ecaba9267
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Wed Dec 9 12:24:20 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Wed Dec 9 12:24:20 2026 +0800
+
+    修复阶段产物额外字段导致的暂停诊断
+
+commit 49b7ea0ef99d3b62e7745fb47ae9c056a3eb9c96
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Tue Dec 8 17:13:46 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Tue Dec 8 17:13:46 2026 +0800
+
+    将工作流确认和执行进度迁入网页对话卡片
+    
+    保留授权内容、处理结果和任务恢复入口，取消任务累计时间上限，保留费用预算和单次操作超时。
+
+commit a0bd61c5bfef3197b039b84e5cdc774e894a5a48
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Tue Dec 8 16:09:54 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Tue Dec 8 16:09:54 2026 +0800
+
+    减少开发工作流确认并优化 Pi Web 聊天展示
+
+commit d8a5628cbd6b85884ac477cd82ee4592a3895da5
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Tue Dec 8 13:50:35 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Tue Dec 8 13:50:35 2026 +0800
+
+    优化工作流续跑预算与开工确认
+    
+    取消受管工作流的固定调用次数和步数上限，逐次核算美元预算并拦截重复空转。展示脱敏后的模型和工具调用摘要。
+    
+    新开任务遇到未提交改动时询问是否继续，保留原有任务恢复、合并和写入范围检查。
+
+commit fc9d1542569831f82a566c6acc3f0cc24f0a3c97
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Tue Dec 8 12:05:08 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Tue Dec 8 12:05:08 2026 +0800
+
+    简化开发工作流对话入口并支持整任务暂停
+
+commit c049b4ec64bd3ab70e62851f69a95f3a8c727a46
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Tue Dec 8 11:11:19 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Tue Dec 8 11:11:19 2026 +0800
+
+    支持 Pi Web 工作流实时进度和会话保留
+
+commit dfacd915cbcf9e07d2f8905fd5e1af33222fe8cf
+Author:     gavin-bear <xionggangzf@gmail.com>
+AuthorDate: Tue Dec 8 10:10:32 2026 +0800
+Commit:     gavin-bear <xionggangzf@gmail.com>
+CommitDate: Tue Dec 8 10:10:32 2026 +0800
+
+    优化自动工作流的只读文件发现
+
+commit 291e4c978c8c0532e1c95bacd699476a034285aa
+Author:     Pi Coding Agent <pi-coding-agent@localhost>
+AuthorDate: Tue Dec 8 09:44:13 2026 +0800
+Commit:     Pi Coding Agent <pi-coding-agent@localhost>
+CommitDate: Tue Dec 8 09:44:13 2026 +0800
+
+    支持引导与自动模式识别文档并分段授权
+
+commit d4afe29f77bbd6516d97bf8b5104ad8e14dc19fb
+Author:     Pi Coding Agent <pi-coding-agent@localhost>
+AuthorDate: Mon Dec 7 19:05:15 2026 +0800
+Commit:     Pi Coding Agent <pi-coding-agent@localhost>
+CommitDate: Mon Dec 7 19:05:15 2026 +0800
+
+    修复大型仓库的文件授权预检并整理项目文档
+
+commit ca1e5392e3b5479050c2b627177c39ba2d64820a
+Author:     xionggangzf <xionggangzf@163.com>
+AuthorDate: Mon Dec 7 00:33:54 2026 +0800
+Commit:     xionggangzf <xionggangzf@163.com>
+CommitDate: Mon Dec 7 00:33:54 2026 +0800
+
+    feat: release Pi Dev Workflow 1.8.0 with scoped specialty tools
+
+commit edc206a2f3a8fa1131566522ad46d89561bd3b9d
+Author:     xiong8868 <xionggangzf@gmail.com>
+AuthorDate: Sun Dec 6 21:38:35 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Sun Dec 6 21:38:35 2026 +0800
+
+    Delete Pi-Dev-Workflow-1.7.1-验收证据.zip
+
+commit ef4b0a5617a147b1f179d2fd54fcbe760e2d385f
+Author:     xiong8868 <xionggangzf@gmail.com>
+AuthorDate: Sun Dec 6 21:38:25 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Sun Dec 6 21:38:25 2026 +0800
+
+    Delete Pi-Dev-Workflow-1.7.1-SHA256SUMS.txt
+
+commit b533a673556298ef40d46702ec8d059e6a298058
+Author:     xiong8868 <xionggangzf@gmail.com>
+AuthorDate: Sun Dec 6 21:30:54 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Sun Dec 6 21:30:54 2026 +0800
+
+    Add files via upload
+    
+    基础文档
+
+commit 80ed23e8e851440db4982ef196c758ae098c5058
+Author:     xionggangzf <xionggangzf@163.com>
+AuthorDate: Sun Dec 6 21:23:32 2026 +0800
+Commit:     xionggangzf <xionggangzf@163.com>
+CommitDate: Sun Dec 6 21:23:32 2026 +0800
+
+    chore: import pi-dev-workflow
+
+commit 944416858138364d30bceb848acc40d6a06f0b49
+Author:     xiong8868 <xionggangzf@gmail.com>
+AuthorDate: Sun Dec 6 21:17:17 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Sun Dec 6 21:17:17 2026 +0800
+
+    Initial commit

@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-11 Asia/Shanghai",
+  "sourceFilesVerified": 148,
+  "unchangedFilesComparedToTestedArchive": 144,
+  "onlyPostTestChanges": [
+    "evidence/1.9.1/REPORT.md",
+    "evidence/1.9.1/followup/REPORT.md",
+    "evidence/1.9.1/special-acceptance.json",
+    "release-manifest.json"
+  ],
+  "workingTreeMatchesArchive": true,
+  "archiveTests": "360/360",
+  "archiveRW": "29 current / 28 baseline / 0 errors",
+  "officialSinglefileArchiveRpc": "passed",
+  "sourceSnapshotSha256": "76fa0a6d124f475fc5569db3a71a98b8c0c06107a42fdb9331bf6d646c646883"
+}

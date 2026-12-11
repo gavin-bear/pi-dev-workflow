@@ -1,0 +1,2 @@
+Testing deployment from 1.9.0 to 1.9.1
+Pi isolated deployment PASS: global install → update → rollback → uninstall; local install/removal; doctor; preserved fixture settings and auth bytes

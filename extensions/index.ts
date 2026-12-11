@@ -1,7 +1,7 @@
 import { herdrHealth, observeProject, workflowNotice, workflowObservation } from './observer.mjs';
 import { bindWebStop, chatPromptTitle, createProgress, phaseLabel, PROGRESS, webSessionAnchor } from './progress.mjs';
 import { CONVERSATION, hasWorkflowCards, legacyTimePause, transcriptText, workflowConversation } from './conversation.mjs';
-import { runTaskProcess } from './task-process.mjs';
+import { nodeScriptRuntime, runTaskProcess } from './task-process.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -254,8 +254,8 @@ export default function devWorkflow(pi) {
     !(message.role === 'custom' && message.customType === CONVERSATION)) }));
   const notify = (ctx, message, level = 'info') => ctx.ui.notify(message, level);
   const allowedProject = ctx => ctx.isProjectTrusted();
-  const confirm = async (ctx, title, description) => {
-    const signal = autopilotController?.signal;
+  const confirm = async (ctx, title, description, approvalSignal?) => {
+    const signal = approvalSignal ?? autopilotController?.signal;
     signal?.throwIfAborted();
     if (ctx.hasUI && hasWorkflowCards()) {
       webSessionAnchor(ctx, '工程工作流 · 人工确认');
@@ -669,9 +669,10 @@ ${JSON.stringify({
         (suites[first].arm==='skill-on' ? isAbsolute(second ?? '') : !second)) {
       const binary=process.env.PI_DEV_WORKFLOW_PI ?? (await runFile('/usr/bin/which',['pi'],{timeout:3000})).stdout.trim();
       if (!isAbsolute(binary)) throw new Error('请设置绝对路径 PI_DEV_WORKFLOW_PI');
+      const runtime=await nodeScriptRuntime();
       if (!await confirm(ctx,'运行隔离的确定性评测？',first+' · 临时 Git Worktree、临时 Pi 配置、无外部模型请求')) return;
       const script=fileURLToPath(new URL('../scripts/evaluate.mjs',import.meta.url));
-      const {stdout}=await runFile(process.execPath,[script,binary,first,output,...(second?[second]:[])],
+      const {stdout}=await runFile(runtime,[script,binary,first,output,...(second?[second]:[])],
         {cwd:ctx.cwd,timeout:360000,maxBuffer:256*1024});
       notify(ctx,stdout.trim());
       return;
@@ -955,7 +956,8 @@ ${JSON.stringify({
             return [];
           }),
           save: () => store.save(), signal, onUnconfirmed,
-          confirm: async (kind, detail) => {
+          confirm: async (kind, detail, approvalSignal=signal) => {
+            approvalSignal.throwIfAborted();
             task.automation.awaitingApproval={kind,time:new Date().toISOString()};
             await store.save();
             const label = approvalLabels[kind] ?? kind;
@@ -963,8 +965,8 @@ ${JSON.stringify({
             ctx.ui.setStatus('pi-dev-workflow', heading);
             show(task.phase, heading);
             try {
-              const approved = await confirm(ctx,label,JSON.stringify(detail, null, 2));
-              signal.throwIfAborted();
+              const approved = await confirm(ctx,label,JSON.stringify(detail, null, 2),approvalSignal);
+              approvalSignal.throwIfAborted();
               if (!hasWorkflowCards()) show(task.phase, `${label} · ${approved ? '已批准' : '未批准'}`, {announce:true});
               return approved;
             } finally {delete task.automation.awaitingApproval;await store.save();}

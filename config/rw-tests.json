@@ -1,0 +1,209 @@
+{
+  "RW-01": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs",
+      "tests/workflow.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-02": {
+    "tests": [
+      "tests/workflow.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-03": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-04": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-05": {
+    "tests": [
+      "tests/progress.test.mjs",
+      "tests/workflow.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-06": {
+    "tests": [
+      "tests/workflow.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-07": {
+    "tests": [
+      "tests/progress.test.mjs",
+      "tests/conversation.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-08": {
+    "tests": [
+      "tests/progress.test.mjs",
+      "tests/orchestrator.test.mjs",
+      "tests/task-process.test.mjs",
+      "tests/browser-isolation.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-09": {
+    "tests": [
+      "tests/task-process.test.mjs",
+      "tests/browser-isolation.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-10": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs",
+      "tests/orchestrator.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-11": {
+    "tests": [
+      "tests/workflow.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-12": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-13": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs",
+      "tests/orchestrator.test.mjs",
+      "tests/swarm.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-14": {
+    "tests": [
+      "tests/workflow.test.mjs",
+      "tests/orchestrator.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-15": {
+    "tests": [
+      "tests/workflow.test.mjs",
+      "tests/orchestrator.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-16": {
+    "tests": [
+      "tests/conversation.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-17": {
+    "tests": [
+      "tests/workflow.test.mjs",
+      "tests/conversation.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-18": {
+    "tests": [
+      "tests/orchestrator.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-19": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-20": {
+    "tests": [
+      "tests/conversation.test.mjs",
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-21": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-22": {
+    "tests": [
+      "tests/workflow.test.mjs",
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-23": {
+    "tests": [
+      "tests/workflow.test.mjs",
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-24": {
+    "tests": [
+      "tests/workflow.test.mjs",
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-25": {
+    "tests": [
+      "tests/project-permissions.test.mjs",
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-26": {
+    "tests": [
+      "tests/workflow.test.mjs",
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-27": {
+    "tests": [
+      "tests/autopilot-runtime.test.mjs"
+    ],
+    "evidenceKind": "automated-mechanism"
+  },
+  "RW-28": {
+    "tests": [
+      "tests/conversation.test.mjs"
+    ],
+    "evidenceKind": "host-fixture-only"
+  },
+  "RW-29": {
+    "tests": [
+      "tests/script-runtime.test.mjs"
+    ],
+    "evidenceKind": "real-official-singlefile-offline-rpc"
+  },
+  "RW-30": {
+    "tests": [
+      "tests/browser-isolation.test.mjs",
+      "tests/swarm.test.mjs"
+    ],
+    "evidenceKind": "real-local-browser-deterministic-agent"
+  },
+  "RW-31": {
+    "tests": [
+      "tests/browser-isolation.test.mjs",
+      "tests/browser-server.test.mjs"
+    ],
+    "evidenceKind": "real-local-process"
+  }
+}

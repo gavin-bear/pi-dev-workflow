@@ -1,0 +1,212 @@
+[
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "started",
+    "pid": 62745
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "ready",
+    "pid": 62745
+  },
+  {
+    "action": "open",
+    "state": "completed",
+    "elapsedMs": 1458,
+    "route": "/"
+  },
+  {
+    "action": "snapshot",
+    "state": "completed",
+    "elapsedMs": 254,
+    "route": "/"
+  },
+  {
+    "action": "fill",
+    "state": "completed",
+    "elapsedMs": 231,
+    "route": "/",
+    "target": "e7",
+    "textHash": "2d75d34e5262c085cfed125cbe84852776243909fb4881e9583b255dea0de05c"
+  },
+  {
+    "action": "press",
+    "state": "completed",
+    "elapsedMs": 734,
+    "route": "/",
+    "key": "Enter"
+  },
+  {
+    "action": "expect",
+    "state": "expected-text-missing",
+    "elapsedMs": 242,
+    "route": "/",
+    "textHash": "2d75d34e5262c085cfed125cbe84852776243909fb4881e9583b255dea0de05c"
+  },
+  {
+    "action": "console",
+    "state": "completed",
+    "elapsedMs": 211,
+    "route": "/",
+    "result": "{\"consoleErrors\":0}"
+  },
+  {
+    "action": "requests",
+    "state": "completed",
+    "elapsedMs": 220,
+    "route": "/",
+    "result": "{\"networkErrorLines\":0}"
+  },
+  {
+    "action": "screenshot",
+    "state": "completed",
+    "elapsedMs": 237,
+    "route": "/",
+    "result": "Screenshot recorded locally: 8a6334823703a09f422dfcf01e7b8fc3719b1a45af829c2fc429df386bd949a8"
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "closed"
+  },
+  {
+    "action": "close",
+    "state": "closed"
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "started",
+    "pid": 62895
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "ready",
+    "pid": 62895
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "closed"
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "started",
+    "pid": 62998
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "ready",
+    "pid": 62998
+  },
+  {
+    "action": "open",
+    "state": "completed",
+    "elapsedMs": 1263,
+    "route": "/"
+  },
+  {
+    "action": "snapshot",
+    "state": "completed",
+    "elapsedMs": 226,
+    "route": "/"
+  },
+  {
+    "action": "fill",
+    "state": "completed",
+    "elapsedMs": 230,
+    "route": "/",
+    "target": "e7",
+    "textHash": "2d75d34e5262c085cfed125cbe84852776243909fb4881e9583b255dea0de05c"
+  },
+  {
+    "action": "press",
+    "state": "completed",
+    "elapsedMs": 735,
+    "route": "/",
+    "key": "Enter"
+  },
+  {
+    "action": "expect",
+    "state": "completed",
+    "elapsedMs": 243,
+    "route": "/",
+    "textHash": "2d75d34e5262c085cfed125cbe84852776243909fb4881e9583b255dea0de05c"
+  },
+  {
+    "action": "console",
+    "state": "completed",
+    "elapsedMs": 214,
+    "route": "/",
+    "result": "{\"consoleErrors\":0}"
+  },
+  {
+    "action": "requests",
+    "state": "completed",
+    "elapsedMs": 213,
+    "route": "/",
+    "result": "{\"networkErrorLines\":0}"
+  },
+  {
+    "action": "screenshot",
+    "state": "completed",
+    "elapsedMs": 242,
+    "route": "/",
+    "result": "Screenshot recorded locally: 2e487225e3c7b4f4db3737cba3b6fce68d35116fea855f3fa42992219f65bfc0"
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "closed"
+  },
+  {
+    "action": "close",
+    "state": "closed"
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "started",
+    "pid": 63161
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "ready",
+    "pid": 63161
+  },
+  {
+    "action": "server",
+    "origin": "http://127.0.0.1:60539",
+    "commit": "1295221deb20c8fdc04e06a956ddf3f8212999a1",
+    "planHash": "dd7e46c81b72f8970945283f083b2ee43175ff6eac4a642c6e78d4733154e15c",
+    "state": "closed"
+  }
+]

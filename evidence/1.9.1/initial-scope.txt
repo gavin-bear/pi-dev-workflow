@@ -1,0 +1,6 @@
+ ACCEPTANCE-2.0.md              | 74 +++++++++++++++++++++---------------------
+ evaluation/project.mjs         | 14 +++++---
+ extensions/real-evaluation.mjs | 68 ++++++++++++++++++++++++++------------
+ package.json                   | 24 ++++++++++----
+ tests/real-evaluation.test.mjs | 37 +++++++++++++++++++++
+ 5 files changed, 149 insertions(+), 68 deletions(-)

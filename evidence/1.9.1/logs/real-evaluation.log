@@ -1,0 +1,29 @@
+✔ real-model project contract rejects reference edits and writable formal checks (0.926708ms)
+✖ real-model measurement requires approval and runs the same actual gate in both arms (1076.746375ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1119.459041
+
+✖ failing tests:
+
+test at tests/real-evaluation.test.mjs:27:1
+✖ real-model measurement requires approval and runs the same actual gate in both arms (1076.746375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  7 !== 5
+  
+      at TestContext.<anonymous> (file:///Users/xiong/work.localized/owner-project/pi-dev-workflow/tests/real-evaluation.test.mjs:94:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 7,
+    expected: 5,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

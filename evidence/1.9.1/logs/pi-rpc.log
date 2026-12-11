@@ -1,0 +1,16 @@
+Dirty workspace confirmation RPC PASS
+{"mode":"swarm","task":"5956ea7e-e5ef-43b0-820c-3c0f59bf6798","workers":["fixture/reviewer","fixture/second"],"commit":"2120b831cc1231ae6c3de7f2baaa87ff7f58b173","gate":0,"review":"PASS","phase":"accepted"}
+{"mode":"chain","task":"3fad9de6-eedf-4242-9656-fc48344f1140","workers":["fixture/reviewer","fixture/second"],"commit":"1ab41388499d19fdd7a71953e15c828c6acbaa0b","gate":0,"review":"PASS","phase":"accepted"}
+{"mode":"create","task":"2895d519-0a6e-4b8d-8ebd-88d417ff3943","workers":["fixture/reviewer","fixture/second"],"commit":"bd475985a5d080a3207cc2c24a5c8580745b9eda","gate":0,"review":"PASS","phase":"accepted"}
+{"mode":"adaptive","task":"d6705830-4c51-4fb5-9d22-30248f0c2d6f","workers":["fixture/reviewer","fixture/second"],"commit":"3fa15fe3446f35e66e6ef9721ff84bedfdd909ae","gate":0,"review":"PASS","phase":"accepted"}
+Planned worker RPC PASS budget
+Planned worker RPC PASS interrupted
+Planned worker RPC PASS failed-gate
+1.3.1 isolated job/integration RPC PASS partial
+1.3.1 isolated job/integration RPC PASS review-blocked
+1.3.1 isolated job/integration RPC PASS protected
+1.3.1 isolated job/integration RPC PASS manual
+1.3.1 isolated job/integration RPC PASS merge-then-review
+RPC regression PASS: wrapped npm gate fingerprint and refusal, combined briefing, and proposed high-risk write blocked until a security gate is configured.
+Ponytail fixture A/B [{"arm":"on","changedFiles":1,"linesAdded":1,"linesDeleted":1,"newFiles":0,"newDependencies":0,"agentCalls":3,"providerRequests":7,"inputTokens":84,"outputTokens":35,"firstPass":true,"gates":[0,0]},{"arm":"off","changedFiles":1,"linesAdded":1,"linesDeleted":1,"newFiles":0,"newDependencies":0,"agentCalls":3,"providerRequests":7,"inputTokens":84,"outputTokens":35,"firstPass":true,"gates":[0,0]}]
+Pi 1.8.0 RPC PASS: manual task b13e4660-c6b1-4346-ba2c-7f750099d793; real gate failure/restart; three isolated Worktree writers/integration; failover and Arena complete reads; approved fixture Vault; Auto failure→repair→reverification→review→local candidate→accepted; configured Guided decline→restart→reuse artifact→accepted; high-risk eco/single requires security gate and independent reviewer; Manual budget-overrun BLOCK supersedes PASS; opaque Manual Bash can be denied and allowed; project symlink writes persist risk across restart. Deterministic local Provider.

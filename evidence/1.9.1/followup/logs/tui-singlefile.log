@@ -1,0 +1,1 @@
+{"measurement": "real-native-tui-deterministic-provider", "binary": "/private/tmp/pdw-pi-1.8.0.i4BXlg/pi/pi", "externalRequests": 0, "status": "passed", "declinedBy": "Escape through PTY", "sourceUnchanged": true, "taskPhase": "requirements", "cleanup": {"directProcessReaped": true, "sigkillRequired": true}}

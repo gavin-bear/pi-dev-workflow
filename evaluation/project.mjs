@@ -9,7 +9,7 @@ export function projectEvaluation(contract, { realModel = false } = {}) {
   const text = (value,max)=>typeof value==='string' && value.trim().length>0 &&
     value.length<=max && !value.includes('\0');
   const allowed = ['id','baseline','objective','files','browserGate','gates','gateInputs',
-    ...(realModel ? ['model','thinking','budget'] : ['reference','negativeReference'])];
+    ...(realModel ? ['model','thinking','budget','createFiles'] : ['reference','negativeReference'])];
   if (!contract || Object.keys(contract).some(key=>!allowed.includes(key)) ||
       !/^[a-z0-9][a-z0-9-]{0,59}$/.test(contract.id ?? '') ||
       !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(contract.baseline ?? '') ||
@@ -28,19 +28,23 @@ export function projectEvaluation(contract, { realModel = false } = {}) {
     throw new Error('请配置唯一命名的项目门禁、绝对路径可执行文件及有效的 browserGate');
   }
   if (realModel) {
-    const { model, thinking, budget } = contract;
+    const { model, thinking, budget, createFiles=[] } = contract;
+    if (!Array.isArray(createFiles) || files.length+createFiles.length>20 ||
+        !createFiles.every(path=>validProjectFile(path) && !path.includes('\\') && path.split('/').every(part=>part && part!=='.' && part!=='..')) ||
+        !unique([...files,...createFiles].map(path=>path.toLowerCase()))) throw new Error('无效的新建范围或重叠路径');
+    const writable=[...files,...createFiles];
     const integer = (value,min,max) => Number.isSafeInteger(value) && value>=min && value<=max;
     if (typeof model!=='string' || !/^[\w.-]+\/[\w./:-]{1,160}$/.test(model) || model.startsWith('fixture/') ||
         !['off','minimal','low','medium','high','xhigh'].includes(thinking) || !budget ||
         Object.keys(budget).some(key=>!['usdPerArm','requestsPerArm','durationMsPerArm'].includes(key)) ||
         !Number.isFinite(budget.usdPerArm) || budget.usdPerArm<=0 || !integer(budget.requestsPerArm,1,100) ||
-        !integer(budget.durationMsPerArm,1000,900000) || files.some(path =>
+        !integer(budget.durationMsPerArm,1000,900000) || writable.some(path =>
           /(?:^|\/)(?:\.[^/]+|(?:__)?tests?(?:__)?|specs?|fixtures?|e2e)(?:\/|$)|(?:[._-](?:test|spec)\.|(?:Test|Spec)\.[^.]+$)|(?:^|\/)(?:package(?:-lock)?\.json|pom\.xml|pyproject\.toml|(?:[^/]*\.)?config\.[^/]+|[^/]*lock(?:\.[^/]*)?)$/i.test(path)) ||
-        gates.some(gate=>gate.argv.some(arg=>files.includes(arg.replace(/^\.\//,''))))) {
+        gates.some(gate=>gate.argv.some(arg=>writable.includes(arg.replace(/^\.\//,''))))) {
       throw new Error('真实模型合同需要固定模型、Thinking 和每组预算，写入范围须排除门禁、测试与依赖配置');
     }
     return { id:contract.id, baseline:contract.baseline, objective:contract.objective, files, gates, browserGate, gateInputs,
-      model, thinking, budget };
+      model, thinking, budget, createFiles };
   }
   const validReference=edits=>Array.isArray(edits) && edits.length && edits.length<=files.length &&
       edits.every(edit=>edit && Object.keys(edit).every(key=>['path','from','to'].includes(key)) &&

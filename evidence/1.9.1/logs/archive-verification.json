@@ -1,0 +1,12 @@
+{
+  "sourceFilesVerified": 141,
+  "workingTreeMatchesArchive": true,
+  "archivedTests": "357/357",
+  "archivedRW": "28/28",
+  "originalContractLevels": {
+    "M": 39,
+    "S": 5,
+    "O": 0
+  },
+  "sourceSnapshotSha256": "ef69932bd482107a8494d468fb5a5a00c34c2749861eddd8b995f1bd04fd95b0"
+}

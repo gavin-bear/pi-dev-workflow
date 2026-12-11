@@ -1,0 +1,310 @@
+[
+  {
+    "id": 1,
+    "scenario": "真实反馈维护合同",
+    "status": "pending",
+    "evidence": "",
+    "limitation": "已实现维护规则与Skill；无新的独立真实反馈来源用于自动维护实测。"
+  },
+  {
+    "id": 2,
+    "scenario": "普通重构不机械新增合同",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/check-rw.log + logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 3,
+    "scenario": "必要合同删除或弱化检测",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/check-rw.log + logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 4,
+    "scenario": "回归检查阻断退化",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/check-rw.log + logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 5,
+    "scenario": "未授权外部模型零请求",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 6,
+    "scenario": "模型与确定性证据隔离",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 7,
+    "scenario": "实验变量执行核对",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 8,
+    "scenario": "相同实际门禁",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 9,
+    "scenario": "受控新文件创建",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 10,
+    "scenario": "未知费用保持unknown",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 11,
+    "scenario": "失败中断样本保留",
+    "status": "local-mechanism-tested",
+    "evidence": "logs/targeted.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 12,
+    "scenario": "真实Pi Web首条dev留存",
+    "status": "real-host-offline-provider-passed",
+    "evidence": "followup/web-final/receipt.json",
+    "limitation": "固定实际Pi Web宿主与确定性Provider；不证明外部Provider或所有浏览器探索路径。"
+  },
+  {
+    "id": 13,
+    "scenario": "运行中整任务停止",
+    "status": "real-host-offline-provider-passed",
+    "evidence": "followup/web-final/receipt.json",
+    "limitation": "固定实际Pi Web宿主与确定性Provider；不证明外部Provider或所有浏览器探索路径。"
+  },
+  {
+    "id": 14,
+    "scenario": "审批等待整任务停止",
+    "status": "real-host-offline-provider-passed",
+    "evidence": "followup/web-final/receipt.json",
+    "limitation": "固定实际Pi Web宿主与确定性Provider；不证明外部Provider或所有浏览器探索路径。"
+  },
+  {
+    "id": 15,
+    "scenario": "恢复不盲目重放",
+    "status": "real-host-offline-provider-passed",
+    "evidence": "followup/web-final/receipt.json",
+    "limitation": "固定实际Pi Web宿主与确定性Provider；不证明外部Provider或所有浏览器探索路径。"
+  },
+  {
+    "id": 16,
+    "scenario": "过期审批拒绝",
+    "status": "real-host-offline-provider-passed",
+    "evidence": "followup/web-final/receipt.json",
+    "limitation": "固定实际Pi Web宿主与确定性Provider；不证明外部Provider或所有浏览器探索路径。"
+  },
+  {
+    "id": 17,
+    "scenario": "TUI与Web兼容",
+    "status": "real-host-and-official-singlefile-partial-passed",
+    "evidence": "followup/tui-singlefile/receipt.json + followup/logs/singlefile-rpc-final.log + followup/web-final/receipt.json",
+    "limitation": "官方单文件RPC通过；TUI只实测拒绝确认。"
+  },
+  {
+    "id": 18,
+    "scenario": "后端无浏览器依赖",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 19,
+    "scenario": "动态React探索",
+    "status": "operator-fixture-passed",
+    "evidence": "dynamic/observations.json",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 20,
+    "scenario": "真实Agent发现与返工",
+    "status": "pending",
+    "evidence": "",
+    "limitation": "没有逐组外部模型授权，操作者修复不能算自主开发。"
+  },
+  {
+    "id": 21,
+    "scenario": "正式E2E",
+    "status": "operator-fixture-passed",
+    "evidence": "dynamic/formal-pass.json",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 22,
+    "scenario": "动态Worker资源隔离",
+    "status": "pending",
+    "evidence": "",
+    "limitation": "无获准真实前端并行Worker任务；未重构Swarm。"
+  },
+  {
+    "id": 23,
+    "scenario": "用户服务保护",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 24,
+    "scenario": "浏览器候选门禁保护",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 25,
+    "scenario": "非浏览器正反例",
+    "status": "operator-proposed-positive-negative-passed",
+    "evidence": "nonbrowser/candidate.json",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 26,
+    "scenario": "批准及后续复用",
+    "status": "pending",
+    "evidence": "",
+    "limitation": "候选保持operator-proposed；缺少具体人工批准和后续独立任务。"
+  },
+  {
+    "id": 27,
+    "scenario": "冲突失效",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 28,
+    "scenario": "策略实际生效",
+    "status": "pending",
+    "evidence": "",
+    "limitation": "缺少真实策略批准、生效任务和收益证据。"
+  },
+  {
+    "id": 29,
+    "scenario": "后续效果追踪",
+    "status": "pending",
+    "evidence": "",
+    "limitation": "缺少后续长期任务来源。"
+  },
+  {
+    "id": 30,
+    "scenario": "优化撤销恢复",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 31,
+    "scenario": "旧知识停止复用",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 32,
+    "scenario": "按角色最小Skill",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 33,
+    "scenario": "无关Skill不注入",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 34,
+    "scenario": "互斥工具",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 35,
+    "scenario": "Herdr断开降级",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 36,
+    "scenario": "项目观察隔离",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 37,
+    "scenario": "真实Worker与门禁状态",
+    "status": "automated-regression-only",
+    "evidence": "logs/final-test.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 38,
+    "scenario": "安装",
+    "status": "isolated-real-node-cli-passed",
+    "evidence": "followup/logs/package-deploy.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 39,
+    "scenario": "1.9.0升级",
+    "status": "isolated-real-node-cli-passed",
+    "evidence": "followup/logs/package-deploy.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 40,
+    "scenario": "失败更新恢复",
+    "status": "isolated-real-node-cli-passed",
+    "evidence": "followup/logs/package-deploy.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 41,
+    "scenario": "回退",
+    "status": "isolated-real-node-cli-passed",
+    "evidence": "followup/logs/package-deploy.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 42,
+    "scenario": "卸载",
+    "status": "isolated-real-node-cli-passed",
+    "evidence": "followup/logs/package-deploy.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 43,
+    "scenario": "原生认证保护",
+    "status": "isolated-real-node-cli-passed",
+    "evidence": "followup/logs/package-deploy.log",
+    "limitation": "真实业务收益与必要人工验收不由机制测试替代。"
+  },
+  {
+    "id": 44,
+    "scenario": "版本与证据哈希",
+    "status": "source-and-archive-sha256-verified",
+    "evidence": "source-sha256.txt + release-manifest.json + followup/logs/archive-verification.json + dist/SHA256SUMS.txt",
+    "limitation": "哈希证明文件一致性，不替代独立业务验收。"
+  }
+]

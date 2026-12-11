@@ -1,0 +1,27 @@
+
+> pi-dev-workflow@1.9.1 check:rw
+> node scripts/check-rw.mjs
+
+{
+  "contracts": 31,
+  "baselineContracts": 28,
+  "errors": [
+    "Missing evidence: RW-31"
+  ],
+  "behaviorEquivalence": "requires-black-box-tests-and-independent-review",
+  "baseline": "b0bd00c1522b8694811c486124fee074a63c8b1a",
+  "independentReviewRequired": true,
+  "reviewScope": [
+    "REAL-WORLD-REGRESSIONS.md",
+    "config/rw-baseline.json",
+    "config/rw-tests.json",
+    "scripts/check-rw.mjs",
+    "tests/browser-isolation.test.mjs",
+    "tests/real-evaluation.test.mjs",
+    "tests/rw-maintenance.test.mjs",
+    "tests/script-runtime.test.mjs",
+    "tests/swarm.test.mjs",
+    ".github/CODEOWNERS",
+    ".github/workflows/quality.yml"
+  ]
+}

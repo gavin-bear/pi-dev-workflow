@@ -1,0 +1,201 @@
+{
+  "error": "locator.click: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Stop', exact: true })\u001b[22m\n",
+  "receipts": [
+    {
+      "scenario": "first-dev-refresh-session",
+      "status": "passed",
+      "taskId": "36fd8510-c4e3-49d0-ba14-e45714beb061",
+      "phase": "accepted",
+      "modelCalls": 5
+    }
+  ],
+  "task": {
+    "schema": 1,
+    "id": "1ac6bc1a-bcb7-4691-95a1-3cec22d39d92",
+    "phase": "requirements",
+    "baseline": "7a70c6c8c27f86e9052eef0a71361e51f315d154",
+    "kind": "feature",
+    "risk": false,
+    "options": {
+      "mode": "normal",
+      "single": true,
+      "dry": false,
+      "runMode": "guided",
+      "taskText": "Update widget source"
+    },
+    "outputs": {},
+    "rework": 0,
+    "workRuns": 0,
+    "runs": [],
+    "events": [
+      {
+        "from": null,
+        "to": "requirements",
+        "reason": "created",
+        "time": "2026-12-10T09:39:15.103Z"
+      }
+    ],
+    "projectProfile": "unknown",
+    "experience": [],
+    "experienceUse": [],
+    "automation": {
+      "observerPid": 66978,
+      "startedAt": "2026-12-10T09:39:15.113Z",
+      "elapsedMs": 20,
+      "steps": 1,
+      "attempts": {
+        "requirements": 1
+      },
+      "limits": {},
+      "inFlight": null,
+      "paused": false,
+      "reason": null,
+      "pending": {
+        "phase": "requirements",
+        "evidence": {
+          "scope": "Update the approved widget file",
+          "criteria": [
+            "Widget source has the requested content"
+          ]
+        }
+      },
+      "awaitingApproval": {
+        "kind": "requirements",
+        "time": "2026-12-10T09:39:15.133Z"
+      }
+    },
+    "modelCalls": [
+      {
+        "modelId": "reviewer",
+        "provider": "fixture",
+        "selectionReason": "eligible current session model",
+        "estimatedCost": null,
+        "requestCount": 1,
+        "tokenUsage": {
+          "input": 12,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "result": "complete",
+        "role": "analyst",
+        "phase": "requirements",
+        "ponytail": {
+          "role": "analyst",
+          "level": "full"
+        },
+        "model": "fixture/reviewer",
+        "thinking": "off",
+        "estimateUsd": null,
+        "status": "complete",
+        "started": "2026-12-10T09:39:15.130Z",
+        "settled": true,
+        "ownerPid": 66978,
+        "callId": "13e2ccbb-3e91-46cb-a1ff-1924962f4dbb",
+        "requests": 1,
+        "toolCalls": 0,
+        "usage": {
+          "input": 12,
+          "output": 5,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "cost": 0,
+          "costKnown": true,
+          "tokenUsageKnown": true,
+          "knownCost": 0
+        },
+        "ended": "2026-12-10T09:39:15.132Z"
+      }
+    ],
+    "budget": {
+      "inputTokens": 12,
+      "outputTokens": 5,
+      "estimatedUsd": 0,
+      "reportedKnownUsd": 0,
+      "unknownCostCalls": 0,
+      "toolCalls": 0
+    },
+    "context": {
+      "project": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pi-web-real-workflow-Ya55vG/project",
+      "relevantFiles": [
+        "app.txt"
+      ],
+      "knowledge": [],
+      "source": "local-git-inventory"
+    },
+    "requireAgentReview": true,
+    "skillSelection": [
+      {
+        "phase": "requirements",
+        "role": "analyst",
+        "policyRole": "analyst",
+        "ponytail": "full",
+        "time": "2026-12-10T09:39:15.114Z",
+        "loaded": [
+          {
+            "id": "dev-feature",
+            "version": "1.4.0",
+            "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+            "path": "/Users/xiong/work.localized/owner-project/pi-dev-workflow/skills/dev-feature/SKILL.md",
+            "reason": "feature/requirements",
+            "status": "loaded"
+          }
+        ],
+        "omitted": []
+      }
+    ],
+    "authorization": {
+      "files": [
+        "app.txt"
+      ],
+      "createFiles": [],
+      "gates": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3",
+      "clueReadScope": "项目内安全文件名、搜索片段；单文件 Git 历史须确认",
+      "providers": [
+        "fixture"
+      ],
+      "allowSwarm": false,
+      "integration": "review-before-merge",
+      "protectedBranches": [],
+      "signature": "32e494f17d37967243d6acfa8c8e5b56fc8edbc35f8743899fde89a73ce5b32a",
+      "scopeSignature": "c045a9f2acf63aabda0577615b2ce30baabf2169d10d97c6f08988f1739bbe21",
+      "limits": {
+        "budgetUsd": null,
+        "maxParallel": 3,
+        "workerTimeoutMs": 600000
+      },
+      "gateSignature": "eb1a85c13cec621d82762d45271236bc5694eb5feab4cd1304c1a6f2b8f3cec3",
+      "approvedProviders": [
+        "fixture"
+      ],
+      "initialGateInputs": {
+        "app.txt": "da7b1f43a72f54c2ddcf54def6fd7c0340dbe664cbab07c55a95882e07bd5fce",
+        "gate.mjs": "89a23c9a0d65b95e961d4e0d92b62f8ce648361da2cfd38800b344ab2104e4d6"
+      },
+      "initialGateExecutables": [
+        {
+          "path": "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+          "identity": "32101d3ff94e1360db362108af5ada5a480d46ae94f7571c3496e7f5f12d5f8b"
+        }
+      ],
+      "time": "2026-12-10T09:39:15.114Z",
+      "updatedAt": "2026-12-10T09:39:15.114Z"
+    },
+    "skillUse": [
+      {
+        "id": "dev-feature",
+        "version": "1.4.0",
+        "contentHash": "13de2ecfe4282fc2b2a767efc03a81d0869414ce600a7abfbf883553e79a05b7",
+        "phase": "requirements",
+        "role": "analyst",
+        "status": "injected",
+        "modelCall": 1,
+        "reason": "feature/requirements"
+      }
+    ]
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "hostBaseline": "2ca2638e95d3381ae7f4a6404a63b09f031be2f3",
+  "measurement": "real-pi-web-host-deterministic-provider",
+  "externalRequests": 0,
+  "receipts": [
+    {
+      "scenario": "latest-slash-menu-optimization",
+      "status": "passed",
+      "sourceCommit": "b0bd00c1522b8694811c486124fee074a63c8b1a"
+    },
+    {
+      "scenario": "first-dev-refresh-session",
+      "status": "passed",
+      "taskId": "a6780ce3-ae4b-4344-a970-f2b6afd5749a",
+      "phase": "accepted",
+      "modelCalls": 5
+    },
+    {
+      "scenario": "stop-while-awaiting-approval",
+      "status": "passed",
+      "taskId": "0e96e5ce-d10e-4eb9-ae84-acc1de25935e",
+      "phase": "requirements",
+      "pause": true
+    },
+    {
+      "scenario": "expired-approval-after-host-restart",
+      "status": "passed",
+      "oldRequest": "e904accb-112a-41c2-b102-169344e83224",
+      "currentRequest": "c17e664b-4087-4ca3-a7a7-8f52a9649c10",
+      "transport": {
+        "status": 200,
+        "body": {
+          "success": true,
+          "data": null
+        }
+      },
+      "semantic": "old response ignored; current task and pending approval unchanged"
+    },
+    {
+      "scenario": "persisted-guided-task-resume",
+      "status": "passed",
+      "taskId": "0e96e5ce-d10e-4eb9-ae84-acc1de25935e",
+      "requirementsAttempts": 1,
+      "phase": "accepted"
+    },
+    {
+      "scenario": "stop-during-real-quality-gate",
+      "status": "passed",
+      "taskId": "248349d0-7632-407f-a466-0b220f0dc672",
+      "pid": 96274,
+      "cleanup": "process confirmed absent",
+      "phase": "verification",
+      "developmentAttempts": 1
+    },
+    {
+      "scenario": "resume-gate-after-host-restart",
+      "status": "passed",
+      "taskId": "248349d0-7632-407f-a466-0b220f0dc672",
+      "developmentReplayed": false,
+      "retryExplicitlyApproved": true,
+      "phase": "accepted"
+    },
+    {
+      "scenario": "expired-resume-card-rejects-task-replacement",
+      "status": "passed",
+      "archived": "56901655-ee59-4888-9ec5-ea3784a789a5",
+      "current": "463b8075-73fc-4c6a-bcca-ed3eaad266ae"
+    },
+    {
+      "scenario": "stop-during-requirements-provider-request",
+      "status": "passed",
+      "taskId": "0f51f8bd-5576-43b8-a092-477aba52aec5",
+      "providerPid": 96295,
+      "providerAbortObserved": true,
+      "requestSettled": true,
+      "phase": "requirements"
+    },
+    {
+      "scenario": "stop-during-development-provider-request",
+      "status": "passed",
+      "taskId": "a02bf0e9-f775-4e3f-a0a1-bb23dcf221fb",
+      "providerPid": 96295,
+      "providerAbortObserved": true,
+      "requestSettled": true,
+      "phase": "development"
+    },
+    {
+      "scenario": "stop-during-review-provider-request",
+      "status": "passed",
+      "taskId": "a9106d58-4662-4b44-9d11-d61ee6ba1d01",
+      "providerPid": 96295,
+      "providerAbortObserved": true,
+      "requestSettled": true,
+      "phase": "review"
+    },
+    {
+      "scenario": "stop-during-browser-navigation",
+      "status": "passed",
+      "taskId": "40657cd6-ad93-40be-8650-8216520b9035",
+      "serverPid": 5241,
+      "serverExited": true,
+      "noReviewOrAcceptance": true,
+      "phase": "development"
+    }
+  ]
+}

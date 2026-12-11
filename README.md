@@ -1,4 +1,10 @@
-# Pi Dev Workflow 1.9.0
+# Pi Dev Workflow 1.9.1
+
+## 1.9.1 本轮说明
+
+官方macOS单文件RPC超时已修复；真实Pi Web运行中停止、宿主重启恢复与过期卡片补验通过。当前360项自动化、29项RW。最新 [补验报告](evidence/1.9.1/followup/REPORT.md) 区分本地机制、真实宿主和真实模型证据。
+
+历史说明与证据等级保留如下；本轮事实以 [交付报告](evidence/1.9.1/REPORT.md) 为准。
 
 安装、用户配置、状态迁移、完整 Skill 清单以及验证方式见 [中文部署手册](INSTALL.md)。
 
@@ -20,3 +26,6 @@
 [评测任务](EVALUATION.md) · [技术架构](ARCHITECTURE.md) · [验收报告](VALIDATION.md) · [已知限制](LIMITATIONS.md)
 
 [浏览器验证](BROWSER.md) · [Herdr 观察](HERDR.md) · [当前依赖锁](DEPENDENCIES.md)
+
+
+最新浏览器剩余事项已补齐：真实Web探索中停止、动态Worker隔离、显式已有服务复用，364/364自动化与31项RW检查、解压安装包官方单文件RPC和升级/回退均通过。原始证据及仍阻断2.0的项目/批准清单见 [浏览器补验报告](evidence/1.9.1/browser-followup/REPORT.md)。外部模型请求0。

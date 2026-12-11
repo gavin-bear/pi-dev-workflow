@@ -1,4 +1,10 @@
-# Pi Dev Workflow 1.9.0 技术架构
+# Pi Dev Workflow 1.9.1 技术架构
+
+## 1.9.1 本轮说明
+
+`nodeScriptRuntime` 位于现有task-process模块，区分编译Bun/Pi与原生Node。运行时探测使用既有runTaskProcess，保留停止未确认；评测、状态机、权限与Provider批准机制不另起实现。
+
+历史说明与证据等级保留如下；本轮事实以 [交付报告](evidence/1.9.1/REPORT.md) 为准。
 
 Auto 和 Guided 由 orchestrator.mjs 驱动 engine.mjs 的持久状态机。autopilot-runtime.mjs 负责 SDK 调用、模型约束、授权、门禁和 Worktree 集成。Manual 复用 Git、门禁与审查证据。Advisor 使用单独的会话统计。
 

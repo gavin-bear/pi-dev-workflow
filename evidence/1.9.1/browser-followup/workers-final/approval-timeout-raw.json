@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "id": "566ba1f3-975a-4e66-8469-3fc14fb7c516",
+  "phase": "development",
+  "baseline": "977c881fc5bdaaae07f40c38a0c909c0a4c43c55",
+  "kind": "feature",
+  "risk": false,
+  "options": {
+    "taskText": "Update browser pages",
+    "runMode": "auto",
+    "mode": "normal"
+  },
+  "outputs": {
+    "planning": {
+      "steps": [
+        "Update scoped pages"
+      ],
+      "jobs": [
+        {
+          "jobId": "job0",
+          "objective": "Update one.html",
+          "dependencies": [],
+          "readFiles": [
+            "one.html"
+          ],
+          "writeFiles": [
+            "one.html"
+          ],
+          "createFiles": [],
+          "acceptanceCriteria": [
+            {
+              "description": "Updated content",
+              "path": "one.html",
+              "contains": "Updated one.html"
+            }
+          ],
+          "requiredCapabilities": [],
+          "estimatedBudget": 2
+        },
+        {
+          "jobId": "job1",
+          "objective": "Update two.html",
+          "dependencies": [],
+          "readFiles": [
+            "two.html"
+          ],
+          "writeFiles": [
+            "two.html"
+          ],
+          "createFiles": [],
+          "acceptanceCriteria": [
+            {
+              "description": "Updated content",
+              "path": "two.html",
+              "contains": "Updated two.html"
+            }
+          ],
+          "requiredCapabilities": [],
+          "estimatedBudget": 2
+        }
+      ]
+    }
+  },
+  "rework": 0,
+  "workRuns": 0,
+  "runs": [],
+  "events": [
+    {
+      "from": null,
+      "to": "requirements",
+      "reason": "created",
+      "time": "2026-12-11T05:02:55.107Z"
+    }
+  ],
+  "planningReads": [
+    "one.html",
+    "two.html"
+  ],
+  "automation": {},
+  "modelCalls": [
+    {
+      "modelId": "local",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 0,
+      "tokenUsage": {
+        "costKnown": true,
+        "cost": 0
+      },
+      "result": "timeout",
+      "role": "worker-1",
+      "phase": "development",
+      "ponytail": {
+        "role": "implementer",
+        "level": "full"
+      },
+      "model": "fixture/local",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "failed",
+      "started": "2026-12-11T05:02:55.184Z",
+      "settled": true,
+      "ownerPid": 47644,
+      "callId": "75a312c5-4b79-43de-a421-e0984bdf802a",
+      "failure": "timeout",
+      "requests": 0,
+      "toolCalls": 0,
+      "usage": {
+        "costKnown": true,
+        "cost": 0
+      },
+      "ended": "2026-12-11T05:02:56.686Z"
+    },
+    {
+      "modelId": "local",
+      "provider": "fixture",
+      "selectionReason": "eligible current session model",
+      "estimatedCost": null,
+      "requestCount": 0,
+      "tokenUsage": {
+        "costKnown": true,
+        "cost": 0
+      },
+      "result": "timeout",
+      "role": "worker-2",
+      "phase": "development",
+      "ponytail": {
+        "role": "implementer",
+        "level": "full"
+      },
+      "model": "fixture/local",
+      "thinking": "off",
+      "estimateUsd": null,
+      "status": "failed",
+      "started": "2026-12-11T05:02:55.184Z",
+      "settled": true,
+      "ownerPid": 47644,
+      "callId": "a1632c8f-96a6-45da-b9fd-708ba3c52864",
+      "failure": "timeout",
+      "requests": 0,
+      "toolCalls": 0,
+      "usage": {
+        "costKnown": true,
+        "cost": 0
+      },
+      "ended": "2026-12-11T05:02:56.686Z"
+    }
+  ],
+  "budget": {
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "estimatedUsd": 0,
+    "reportedKnownUsd": 0,
+    "unknownCostCalls": 0,
+    "toolCalls": 0
+  },
+  "context": {
+    "project": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-64VwCy/project",
+    "relevantFiles": [
+      "one.html",
+      "two.html"
+    ],
+    "knowledge": [],
+    "source": "local-git-inventory"
+  },
+  "authorization": {
+    "files": [
+      "one.html",
+      "two.html"
+    ],
+    "createFiles": [],
+    "gates": "9a0a59e47cd7fcfe0386031880e3648ecb05798ce574ee32f1c67910fa1f7969",
+    "clueReadScope": "项目内安全文件名、搜索片段；单文件 Git 历史须确认",
+    "providers": [
+      "fixture"
+    ],
+    "allowSwarm": true,
+    "integration": "review-before-merge",
+    "protectedBranches": [],
+    "signature": "6585ad34ed1dce8c62f7ada1363cc2b8d43bf8470297e48144b3790106153529",
+    "scopeSignature": "22cb909aa7011cfbddefb94e0138c287a0bb315a21f91cb24afcfbb39824d5a2",
+    "limits": {
+      "budgetUsd": null,
+      "maxParallel": 2,
+      "workerTimeoutMs": 1500
+    },
+    "gateSignature": "9a0a59e47cd7fcfe0386031880e3648ecb05798ce574ee32f1c67910fa1f7969",
+    "approvedProviders": [
+      "fixture"
+    ],
+    "initialGateInputs": {
+      "one.html": "ad52517c752ccde1d6ac1d2b665ca1411a1460cff6d53c8653bdd790505738f0",
+      "server.mjs": "51f4c6da272d1339af598588caf3f5a0a88aca06876ab800466380d39ac84739",
+      "two.html": "de7309c87dcfe593f9b4b7f875c014601e603ea2f8054e9f672a8ea48211ce1c"
+    },
+    "initialGateExecutables": [
+      {
+        "path": "/Users/xiong/work.localized/node-v26.13.1-darwin-arm64/bin/node",
+        "identity": "32101d3ff94e1360db362108af5ada5a480d46ae94f7571c3496e7f5f12d5f8b"
+      }
+    ],
+    "time": "2026-12-11T05:02:55.130Z",
+    "updatedAt": "2026-12-11T05:02:55.130Z"
+  },
+  "specialtyTools": [],
+  "execution": "swarm",
+  "swarmRuns": [
+    {
+      "base": "977c881fc5bdaaae07f40c38a0c909c0a4c43c55",
+      "worktrees": [
+        {
+          "jobId": "job0",
+          "dependencies": [],
+          "workerState": "cancelled",
+          "role": "worker-1",
+          "provider": "fixture",
+          "modelId": "local",
+          "thinking": "off",
+          "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-64VwCy/trees/swarm-dTkIow/worker-1",
+          "ok": false,
+          "failure": "timeout",
+          "started": true,
+          "requests": 0,
+          "toolCalls": 0,
+          "transmitted": false,
+          "usage": {
+            "costKnown": true,
+            "cost": 0
+          },
+          "startedAt": "2026-12-11T05:02:55.196Z",
+          "endedAt": "2026-12-11T05:02:56.686Z"
+        },
+        {
+          "jobId": "job1",
+          "dependencies": [],
+          "workerState": "cancelled",
+          "role": "worker-2",
+          "provider": "fixture",
+          "modelId": "local",
+          "thinking": "off",
+          "worktree": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-64VwCy/trees/swarm-dTkIow/worker-2",
+          "ok": false,
+          "failure": "timeout",
+          "started": true,
+          "requests": 0,
+          "toolCalls": 0,
+          "transmitted": false,
+          "usage": {
+            "costKnown": true,
+            "cost": 0
+          },
+          "startedAt": "2026-12-11T05:02:55.210Z",
+          "endedAt": "2026-12-11T05:02:56.686Z"
+        }
+      ],
+      "status": "timed-out",
+      "directory": "/private/var/folders/sl/z1x8sbpj7nlc63xk3jjqz_zm0000gp/T/pdw-worker-browser-64VwCy/trees/swarm-dTkIow",
+      "planHash": "61ee49aa36594426c4347046e49b58acf635e67d35265d7e4d319aceb7b87c91",
+      "callIds": [
+        "75a312c5-4b79-43de-a421-e0984bdf802a",
+        "a1632c8f-96a6-45da-b9fd-708ba3c52864"
+      ],
+      "mode": "swarm",
+      "integrationPolicy": "manual-merge",
+      "branch": "main",
+      "failure": "timeout"
+    }
+  ],
+  "skillUse": []
+}

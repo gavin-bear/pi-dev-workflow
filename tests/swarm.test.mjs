@@ -414,3 +414,14 @@ test('file text is not behavioral verification and a bound gate requires an actu
   assert.equal(bindJobGates([behavior],[{name:'User regression',ok:true}])[0].status,'unverified');
   assert.equal(bindJobGates([behavior],[{name:'User regression',ok:true,exitCode:0}])[0].status,'verified');
 });
+
+test('browser factory cancellation before child start reports settled zero-request usage',async t=>{
+  const f=await fixture(t,2);let started=0;
+  const factory=async(_cwd,signal)=>{started++;await new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));};
+  const result=await swarmRun({...f.options,timeoutMs:400,workerBrowsers:[factory,factory]});
+  assert.equal(result.status,'timed-out');assert.ok(started>0);
+  for(const row of result.worktrees.filter(row=>row.started)){
+    assert.equal(row.childStarted,undefined);assert.equal(row.requests,0);
+    assert.equal(row.transmitted,false);assert.deepEqual(row.usage,{costKnown:true,cost:0});
+  }
+});

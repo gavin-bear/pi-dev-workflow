@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-11 Asia/Shanghai",
+  "sourceBaseline": "b0bd00c1522b8694811c486124fee074a63c8b1a",
+  "tests": {
+    "workingTree": 360,
+    "archive": 360,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "rw": {
+    "current": 29,
+    "trustedBaseline": 28,
+    "errors": 0
+  },
+  "officialMacSinglefileRpc": "passed",
+  "realWebHostScenarios": 11,
+  "upgradeRollback": "passed",
+  "externalModelRequests": 0,
+  "logs": {
+    "final-test.log": "21a721145e96cdec17e63365aada8e260301d0b06a989db82e78e02c29003c5f",
+    "check-rw-final.log": "7af5d23c618e39b37a979cec60f372d215fa144257addf62be9a7f1bcb5e32ce",
+    "package-test.log": "3022dde2a29092c72bb4a42d6b3b6e3d24ed14e2ff5e6f0dd3729ec579ab8695",
+    "package-rw.log": "214fd0f87cebb5f40702fa99832bb8026f51a5280109fccbe072f21db75f524d",
+    "package-singlefile-rpc.log": "e2245bf645fa1ec6ad17b57ae8455b933fe19e8264b9057e04075c102a592c30",
+    "package-singlefile-rpc.jsonl": "259c5943fe5c7eedb67be557d52635f1bda02939dabb98f1ee3133d43630597a",
+    "package-deploy.log": "b560cb1156dc20bd188e46046a30308e8cd01ee0eb76dda08e3281948e4959b8",
+    "package-sources.log": "724ea618c1b3c6a2d6a719dcc76d3b3cd0d1c909f0040aad81dba874ed48580c"
+  }
+}

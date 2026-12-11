@@ -1,0 +1,18 @@
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+locator.click: Error: strict mode violation: getByRole('button', { name: 'More controls', exact: true }) resolved to 2 elements:
+    1) <button type="button" title="More controls" aria-expanded="false" aria-label="More controls" data-mobile-toolbar-more="true" aria-controls="mobile-toolbar-actions">…</button> aka getByRole('button', { name: 'More controls' }).first()
+    2) <button type="button" title="More controls" aria-expanded="false" aria-label="More controls">More controls</button> aka getByText('More controls')
+
+Call log:
+[2m  - waiting for getByRole('button', { name: 'More controls', exact: true })[22m
+
+    at /Users/xiong/work.localized/owner-project/pi-dev-workflow/scripts/test-pi-web.mjs:86:97 {
+  log: [
+    "  - waiting for getByRole('button', { name: 'More controls', exact: true })"
+  ]
+}
+
+Node.js v26.13.1

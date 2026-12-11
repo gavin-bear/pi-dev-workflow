@@ -1,0 +1,12 @@
+✔ RW maintenance preserves all existing contracts; ordinary refactoring needs no new ID (3.7365ms)
+✔ RW checker rejects silent deletion, duplicate IDs and weakened protected behavior (2.939292ms)
+✔ RW checker rejects broken tests, invalid replacement cycles and unsupported status evidence (3.733041ms)
+✔ RW trusted baseline detects removal of historical test definitions despite a surviving noop (1.27425ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 40.313208

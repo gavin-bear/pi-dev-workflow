@@ -97,6 +97,7 @@ export function orderPlannedJobs(jobs, safe) {
 }
 
 async function runWorker(Agent, ctx, model, cwd, job, signal, policy, limits = {}, browser) {
+  if (browser) limits={...limits,skills:[...(limits.skills ?? []),browser.skill]};
   const { tool, inspected } = reviewReader(cwd, [...new Set([...job.files, ...(job.readFiles ?? [])])], { signal });
   let writes = 0;
   const result = (text, isError = false, failure) => ({ content: [{ type: 'text', text }], details: { failure }, isError });
@@ -228,6 +229,7 @@ export async function swarmRun({ Agent, ctx, cwd, root, base, jobs, models, git,
     async function worker(index) {
       const job = jobs[index], row = run.worktrees[index], worktree = row.worktree;
       row.started = true;
+      Object.assign(row,{requests:0,toolCalls:0,transmitted:false,usage:{costKnown:true,cost:0}});
       let failure = 'worker-start-failed';
       try {
         const start = chain && index > 0 ? run.worktrees[index - 1].commit : base;
@@ -237,7 +239,11 @@ export async function swarmRun({ Agent, ctx, cwd, root, base, jobs, models, git,
         row.workerState='running';
         row.startedAt=new Date().toISOString();
         await step(()=>save(run));
-        const child = await runWorker(Agent, ctx, models[index], worktree, job, controller.signal, policies[index]?.text, workerLimits[index], workerBrowsers[index]?.(worktree));
+        const browser=await workerBrowsers[index]?.(worktree,controller.signal);
+        check();
+        delete row.requests;delete row.usage;
+        row.childStarted=true;
+        const child = await runWorker(Agent, ctx, models[index], worktree, job, controller.signal, policies[index]?.text, workerLimits[index], browser);
         if (policies[index]) row.ponytail = { role: policies[index].role, level: policies[index].level };
         Object.assign(row, child);
         if (!child.ok) {

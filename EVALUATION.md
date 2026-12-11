@@ -1,4 +1,10 @@
-# Pi Dev Workflow 1.9.0 评测
+# Pi Dev Workflow 1.9.1 评测
+
+## 1.9.1 本轮说明
+
+单文件版 `/eval run` 现在以通过验证的真实Node启动既有脚本，原生Node沿用原可执行文件。支持绝对路径PI_DEV_WORKFLOW_NODE；运行时不可验证、过旧或为Pi/Bun则拒绝；探测超时复用既有受管进程清理。完整官方单文件离线RPC已通过，未发外部模型请求。
+
+历史说明与证据等级保留如下；本轮事实以 [交付报告](evidence/1.9.1/REPORT.md) 为准。
 
 在信任的项目中用 /eval list 查看套件。先后运行 /eval run pair-single、/eval run pair-swarm、/eval compare pair-single pair-swarm。Pi 路径不在 PATH 时，设 PI_DEV_WORKFLOW_PI 为绝对路径。也可在解压目录直接运行。
 

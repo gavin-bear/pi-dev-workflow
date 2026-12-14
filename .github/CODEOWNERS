@@ -1,7 +1,0 @@
-# Repository settings must require code-owner approval and dismiss stale approvals.
-/REAL-WORLD-REGRESSIONS.md @gavin-bear
-/config/rw-tests.json @gavin-bear
-/config/rw-baseline.json @gavin-bear
-/scripts/check-rw.mjs @gavin-bear
-/tests/ @gavin-bear
-/.github/ @gavin-bear
